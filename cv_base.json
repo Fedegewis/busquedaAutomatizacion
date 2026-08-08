@@ -1,0 +1,81 @@
+{
+  "personalInfo": {
+    "fullName": "Federico Gewisgold",
+    "profession": "Software Developer | Backend & Automation",
+    "email": "fedegewis@gmail.com",
+    "phone": "1164329613",
+    "city": "Buenos Aires",
+    "linkedin": "federico-gewisgold-8729b5187",
+    "website": "",
+    "summary": "Software Developer con experiencia en desarrollo backend, optimización de procesos e integración de sistemas y APIs. Especializado en el diseño e implementación de pipelines de datos y sistemas que optimizan procesos operativos mediante Python y JavaScript. Experiencia trabajando con procesamiento de datos, web scraping e integraciones con servicios cloud, enfocándome en la escalabilidad y eficiencia de los sistemas."
+  },
+  "experience": [
+    {
+      "id": "exp1",
+      "jobTitle": "Backend & Automation Developer",
+      "company": "Marktube Group",
+      "startDate": "2024-10",
+      "endDate": "",
+      "current": true,
+      "description": "• Diseñé e implementé pipelines de datos para automatizar flujos entre múltiples sistemas, mejorando la disponibilidad y consistencia de los datos.\n• Implementé pipelines de web scraping para recolectar, procesar y estructurar datos desde múltiples fuentes de forma automatizada.\n• Diseñé integraciones con +3 APIs externas para sincronizar datos entre sistemas en procesos operativos.\n• Optimicé procesos operativos mediante soluciones automatizadas, reduciendo aproximadamente un 40–60% el tiempo manual en tareas repetitivas."
+    },
+    {
+      "id": "exp2",
+      "jobTitle": "Junior Solution Architect",
+      "company": "Product Minds",
+      "startDate": "2024-01",
+      "endDate": "2024-04",
+      "current": false,
+      "description": "• Participé en el diseño e implementación de soluciones utilizando React, Node.js y AWS.\n• Colaboré en migraciones cloud y adaptación de sistemas a entornos AWS.\n• Desarrollé dashboards para monitoreo y visualización de métricas operativas.\n• Trabajé junto a equipos técnicos y de negocio en la definición de requerimientos y diseño de soluciones técnicas."
+    },
+    {
+      "id": "exp3",
+      "jobTitle": "Junior Developer",
+      "company": "Vivatia",
+      "startDate": "2021-09",
+      "endDate": "2023-12",
+      "current": false,
+      "description": "• Desarrollé y mantuve aplicaciones web utilizando Java, Angular y SQL.\n• Diseñé y optimicé consultas SQL para procesamiento eficiente de datos.\n• Participé en procesos de despliegue utilizando Git y pipelines CI/CD con Jenkins.\n• Colaboré con equipos de QA para mejorar la estabilidad y rendimiento del software."
+    }
+  ],
+  "education": [
+    {
+      "id": "edu1",
+      "degree": "Ingeniería en Informática (en curso)",
+      "institution": "UADE - Universidad Argentina de la Empresa",
+      "startDate": "2019-08",
+      "endDate": "2026-12",
+      "current": true,
+      "description": ""
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj1",
+      "name": "AI WhatsApp Assistant for Appointment Management",
+      "description": "Asistente conversacional con IA para automatizar la gestión de turnos y consultas vía WhatsApp. Diseñé e implementé integraciones con APIs externas, Google Sheets mediante n8n y OpenAI, optimizando tiempos de respuesta y reduciendo tareas manuales en procesos de atención.",
+      "link": ""
+    },
+    {
+      "id": "proj2",
+      "name": "Job Scraping & Data Pipeline Platform",
+      "description": "Plataforma de scraping y procesamiento de datos para recolectar ofertas laborales desde múltiples fuentes. Diseñé e implementé pipelines de datos en Python para normalización, procesamiento y almacenamiento de información, mejorando la disponibilidad, acceso y reutilización de los datos.",
+      "link": ""
+    }
+  ],
+  "skills": [
+    "Python", "JavaScript", "Java", "SQL",
+    "REST APIs", "Data Pipelines", "Web Scraping", "Workflow Automation",
+    "Node.js", "Angular", "n8n", "Git", "Jenkins",
+    "AWS", "CI/CD", "Docker",
+    "MySQL", "PostgreSQL",
+    "OpenAI API", "AI Integrations"
+  ],
+  "languages": [
+    { "id": "lang1", "language": "Inglés", "level": "Intermedio (B1/B2)" },
+    { "id": "lang2", "language": "Francés", "level": "Básico" },
+    { "id": "lang3", "language": "Español", "level": "Nativo" }
+  ],
+  "certifications": [],
+  "references": []
+}

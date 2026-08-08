@@ -1,0 +1,85 @@
+PROXIMOS PASOS - Job Application CV Automator
+================================================
+Actualizado: 2026-08-08
+
+ESTADO ACTUAL
+-------------
+- job_scraper.py: FUNCIONA (probado gratis, sin usar la API de Claude).
+  Se corrigio un bug: no capturaba el nombre de la empresa en sitios que
+  no son LinkedIn. Ya arreglado en _extract_generic().
+
+- cv_customizer.py (llamada a Claude): TODAVIA NO PROBADO. Falta cargar
+  credito en la cuenta de API de Anthropic.
+
+- myats_downloader.py: ROTO. myats.xyz tiene un bug propio del sitio
+  (crash "Cannot read properties of undefined (reading 'templateModerno')")
+  que se dispara apenas hay datos en localStorage antes de que cargue la
+  pagina. Se confirmo que es un problema de ELLOS, no de nuestro codigo.
+  DECISION: reemplazar myats.xyz por Reactive Resume (ver mas abajo).
+
+
+PASO 1 - Cargar credito en la API de Claude (pago, ~5 USD)
+------------------------------------------------------------
+OJO: la suscripcion de Claude.ai (Pro/Max) NO incluye creditos de API.
+Son dos sistemas de facturacion separados.
+
+1. Ir a console.anthropic.com (no es claude.ai)
+2. Settings -> Billing -> cargar credito prepago (arrancar con 5 USD)
+3. Settings -> API Keys -> Create Key -> copiar la key (sk-ant-...)
+4. Pegarla en el archivo .env del proyecto:
+   ANTHROPIC_API_KEY=sk-ant-tu-key-aca
+
+Costo estimado por CV customizado: ~$0.02-0.04 USD (modelo claude-sonnet-5).
+Con 5 USD alcanza para 100+ CVs.
+
+
+PASO 2 - Crear cuenta en Reactive Resume (gratis, reemplaza a myats.xyz)
+---------------------------------------------------------------------------
+Reactive Resume (rxresu.me) es open source, gratis, y tiene una API real
+y documentada (a diferencia de myats.xyz). Mucho mas confiable.
+
+1. Ir a rxresu.me y crear una cuenta (Google, GitHub o email)
+2. Ir a Settings -> API Keys -> Create a new API key
+   - Nombre: "job-automator" (o el que quieras)
+   - Poner una expiracion
+3. Copiar la key generada (se muestra UNA SOLA VEZ)
+4. Pegarla en el .env:
+   REACTIVE_RESUME_API_KEY=tu-key-aca
+
+
+PASO 3 - Reescribir myats_downloader.py para usar Reactive Resume
+---------------------------------------------------------------------
+Pendiente de hacer (Claude lo arma cuando tengas la API key del paso 2).
+Va a usar:
+  - POST https://rxresu.me/api/openapi/resumes/import
+    (manda el CV en el formato de Reactive Resume, crea el resume)
+  - GET https://rxresu.me/api/openapi/resumes/{id}/pdf
+    (descarga el PDF final)
+
+Ya no hace falta Playwright/browser para esta parte - son llamadas HTTP
+directas, mucho mas estable que lo de antes.
+
+Falta mapear el formato de cv_base.json (personalInfo, experience[], etc.)
+al formato que espera Reactive Resume (basics{}, sections.experience.items[],
+etc.) - es un mapeo directo, sin mayor complicacion.
+
+
+PASO 4 - Probar todo el pipeline de punta a punta
+----------------------------------------------------
+Una vez con los dos pasos anteriores hechos:
+1. python main.py
+2. Pegar URL de una oferta real
+3. Confirmar que el scraping esta bien
+4. Dejar que Claude customice el CV (esto ya gasta de los 5 USD cargados)
+5. Verificar que el PDF se descargue bien vía Reactive Resume
+6. Revisar el PDF en output/ antes de aplicar a algo real
+
+
+RECORDATORIO IMPORTANTE
+------------------------
+Esta herramienta NO postula ni envia el CV a ningun lado. Solo genera
+el PDF customizado en la carpeta output/. Despues hay que subirlo
+manualmente a LinkedIn / el sitio de la empresa / donde corresponda.
+
+Automatizar el envio (LinkedIn Easy Apply, formularios de empresas) es
+una mejora pendiente, todavia no implementada.

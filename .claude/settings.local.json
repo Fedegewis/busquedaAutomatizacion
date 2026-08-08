@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/fedeg/.codex/**)",
+      "Read(//c/Users/fedeg/.gemini/**)"
+    ]
+  }
+}
