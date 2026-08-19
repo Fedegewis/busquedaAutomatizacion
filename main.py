@@ -10,7 +10,7 @@ if not os.getenv("ANTHROPIC_API_KEY"):
     sys.exit(1)
 
 from job_scraper import scrape_job_url
-from cv_customizer import customize_cv
+from cv_customizer import customize_cv, generate_email_intro
 from rxresume_downloader import download_cv_pdf
 from cover_letter import generate_cover_letter
 
@@ -47,6 +47,7 @@ def main():
         return
 
     want_cover = _confirm("¿Generamos también una cover letter para esta oferta?")
+    want_email = _confirm("¿Lo vas a enviar por mail? (te armo el texto de presentación)")
 
     total_steps = 3 + (1 if want_cover else 0)
 
@@ -78,11 +79,26 @@ def main():
             print(f"Error al generar cover letter: {e}")
             # No abortamos: el CV ya se generó, la cover es opcional.
 
+    email_text = None
+    if want_email:
+        print("\nGenerando texto de presentación para el mail...")
+        try:
+            email_text = generate_email_intro(job_info)
+        except Exception as e:
+            print(f"Error al generar texto del mail: {e}")
+
     print("\n" + "=" * 50)
     print(f"  CV listo: {pdf_path}")
     if cover_path:
         print(f"  Cover letter: {cover_path}")
     print("=" * 50)
+
+    if email_text:
+        print("\n" + "─" * 50)
+        print("  TEXTO PARA EL MAIL (copiá y pegá):")
+        print("─" * 50)
+        print(email_text)
+        print("─" * 50)
 
 
 def _confirm(msg: str) -> bool:

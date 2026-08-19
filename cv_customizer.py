@@ -10,14 +10,14 @@ CV_BASE = json.loads(Path("cv_base.json").read_text(encoding="utf-8"))
 SCHEMA = """{
   "personalInfo": {
     "fullName": "string",
-    "profession": "string  (NO CAMBIAR — copiar verbatim del CV base)",
-    "email": "string  (no cambiar)",
-    "phone": "string  (no cambiar)",
-    "city": "string  (no cambiar)",
-    "linkedin": "string  (no cambiar)",
-    "github": "string  (no cambiar)",
-    "website": "string  (no cambiar)",
-    "summary": "string  (3-4 oraciones/sentences, específico para esta oferta, con keywords de la descripción. En el idioma de la oferta)"
+    "profession": "string  (DO NOT CHANGE — copy verbatim from base CV)",
+    "email": "string  (do not change)",
+    "phone": "string  (do not change)",
+    "city": "string  (do not change)",
+    "linkedin": "string  (do not change)",
+    "github": "string  (do not change)",
+    "website": "string  (do not change)",
+    "summary": "string  (3-4 sentences, specific to this offer, with keywords from description. In the OUTPUT LANGUAGE)"
   },
   "experience": [
     {
@@ -27,7 +27,7 @@ SCHEMA = """{
       "startDate": "YYYY-MM",
       "endDate": "YYYY-MM o string vacío si sigue en el rol",
       "current": "boolean",
-      "description": "string  (bullets con •, separados por \\n, reordenados por relevancia a la oferta. En el idioma de la oferta)"
+      "description": "string  (bullets with •, separated by \\n, reordered by relevance. In the OUTPUT LANGUAGE)"
     }
   ],
   "education": [
@@ -45,13 +45,13 @@ SCHEMA = """{
     {
       "id": "string",
       "name": "string",
-      "description": "string  (máximo 2 proyectos, los más relevantes para la oferta)",
+      "description": "string  (max 2 projects, most relevant to the offer. In the OUTPUT LANGUAGE)",
       "link": "string"
     }
   ],
   "skills": [
-    { "category": "string  (traducir al idioma de la oferta; no cambiar la estructura)",
-      "items":    ["string  (reordenar por relevancia a la oferta; no inventar tecnologías)"] }
+    { "category": "string  (translate to OUTPUT LANGUAGE; do not change structure)",
+      "items":    ["string  (reorder by relevance to offer; do not invent technologies)"] }
   ],
   "languages": [
     { "id": "string", "language": "string", "level": "string" }
@@ -61,59 +61,85 @@ SCHEMA = """{
 }"""
 
 
+def _detect_english(title: str, description: str) -> bool:
+    sample = f"{title} {description[:500]}".lower()
+    en_markers = ["requirements", "experience", "responsibilities", "about us",
+                  "we are looking", "you will", "what you", "the role",
+                  "qualifications", "skills", "team", "work with",
+                  "apply", "job description", "about the role", "must have",
+                  "nice to have", "preferred", "required"]
+    es_markers = ["requisitos", "experiencia en", "responsabilidades",
+                  "sobre nosotros", "buscamos", "el puesto", "el rol",
+                  "habilidades", "conocimientos", "incorporarse",
+                  "descripción del puesto", "funciones", "tareas",
+                  "jornada", "contrato", "vacante", "postularse"]
+    en_count = sum(1 for m in en_markers if m in sample)
+    es_count = sum(1 for m in es_markers if m in sample)
+    return en_count > es_count
+
+
 def customize_cv(job_info: dict) -> dict:
     cv_json = json.dumps(CV_BASE, ensure_ascii=False, indent=2)
 
-    prompt = f"""Sos CV writer senior, especializado en tech y optimización ATS. Customizá el CV base para maximizar match con la oferta, sin inventar nada.
+    is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
+    output_lang = "English" if is_english else "Spanish"
+    print(f"  Idioma detectado: {output_lang}")
 
-REGLAS INVIOLABLES:
-1. NO INVENTAR tecnologías, experiencia, empresas, títulos, proyectos, logros. Si la oferta pide algo que no está en el CV, NO lo menciones.
-2. NO alterar fechas, nombres de empresas, títulos reales, datos de contacto (email/teléfono/city/linkedin/github/website).
-3. PRESERVAR MÉTRICAS del CV verbatim ("40-60%", "+3 APIs"). No redondear ni reformular.
-4. NO remover experiencias, educación ni categorías de skills. Solo reordenar/adaptar.
-5. NO inflar seniority: registro asertivo/técnico OK; títulos "Senior/Lead/Staff/Architect" solo si son reales.
-6. Devolvé SOLO JSON válido, sin markdown ni texto extra.
+    prompt = f"""You are a senior CV writer specialized in tech and ATS optimization. Customize the base CV to maximize match with the job offer without inventing anything.
 
-IDIOMA: detectá el idioma de la oferta. Si es inglés, TODO el texto visible del CV debe estar en inglés:
-  - summary, experience[].description (bullets), projects[].description, education[].degree (ej: "Ingeniería en Informática (en curso)" → "Computer Engineering (in progress)"), skills[].category (ej: "Lenguajes" → "Languages", "Bases de Datos" → "Databases", "Frameworks & Herramientas" → "Frameworks & Tools").
-  - NO traducir: nombres propios (empresas, tecnologías, instituciones), datos de contacto, languages[] (esa sección se copia tal cual).
-  Si es español, dejá todo en español.
+OUTPUT LANGUAGE: {output_lang}. ALL visible text in the CV (summary, bullets, project descriptions, degree names, skill category names) MUST be written in {output_lang}. This is non-negotiable.
 
-FASE 1 — GAP ANALYSIS (mental, no emitir):
-1. Extraé las 5 skills/tecnologías/responsabilidades más críticas del JD.
-2. Para cada una: [MATCH] si está literal en el CV | [ADJACENT] si hay algo análogo genuino (ej: pide Golang y tenés Java concurrente; pide RAG y tenés OpenAI + data pipelines) | [GAP] si no hay nada equivalente.
-3. Decisión: [MATCH]→enfatizar. [ADJACENT]→reencuadrar experiencia real con framing de CAPACIDAD ADYACENTE. Fórmulas OK: "sólida base de X aplicable a Y", "arquitecturas análogas a Y", "conocimientos de X con transferibilidad a Y". PROHIBIDAS: "experiencia en Y", "manejo de Y", "trabajé con Y". [GAP]→silencio.
+INVIOLABLE RULES:
+1. DO NOT INVENT technologies, experience, companies, titles, projects, achievements. If the offer asks for something not in the CV, DO NOT mention it.
+2. DO NOT alter dates, company names, real titles, contact data (email/phone/city/linkedin/github/website).
+3. PRESERVE METRICS from the CV verbatim ("40-60%", "+3 APIs"). Do not round or rephrase.
+4. DO NOT remove experiences, education, or skill categories. DO NOT reorder experience[] entries — keep them in the exact same order as the base CV (reverse chronological: most recent job first). You may reorder bullets WITHIN each experience, but never move an experience entry to a different position.
+5. DO NOT inflate seniority: assertive/technical register OK; titles "Senior/Lead/Staff/Architect" only if real.
+6. Return ONLY valid JSON, no markdown, no extra text.
 
-FASE 2 — EDICIÓN POR SECCIÓN:
+LANGUAGE RULES for {output_lang} output:
+  - Translate to {output_lang}: summary, experience[].description (bullets), projects[].description, education[].degree (e.g. "Ingeniería en Informática (en curso)" → "Computer Engineering (in progress)"), skills[].category (e.g. "Lenguajes" → "Languages", "Bases de Datos" → "Databases", "Frameworks & Herramientas" → "Frameworks & Tools").
+  - DO NOT translate: proper nouns (companies, technologies, institutions), contact data, languages[] (copy that section as-is).
+  - If {output_lang} is Spanish, keep everything in Spanish.
 
-profession: NO cambiar. Copiá el valor exacto del CV base, aunque no coincida con el título de la oferta. Nunca uses el título del JD acá (evita inflar seniority o mentir sobre el rol actual).
+PHASE 1 — GAP ANALYSIS (mental, do not output):
+1. Extract the 5 most critical skills/technologies/responsibilities from the JD.
+2. For each: [MATCH] if literal in CV | [ADJACENT] if there's a genuine analogue (e.g. JD asks Golang and you have concurrent Java; JD asks RAG and you have OpenAI + data pipelines) | [GAP] if nothing equivalent.
+3. Decision: [MATCH]→emphasize. [ADJACENT]→reframe real experience as ADJACENT CAPABILITY. OK formulas: "solid foundation in X applicable to Y", "architectures analogous to Y", "X knowledge transferable to Y". FORBIDDEN: "experience in Y", "proficiency in Y", "worked with Y". [GAP]→silence.
 
-summary (3-4 oraciones, ~350-500 chars): concreto, específico. Empezá con rol + años reales. Incluí 3-5 keywords del Top-5 (MATCH literal, ADJACENT con framing). Cerrá con valor al equipo/producto.
+PHASE 2 — SECTION EDITING:
 
-experience[].description — FÓRMULA STAR OBLIGATORIA por bullet:
-  [Verbo fuerte] + [Tech/Herramienta] + [Contexto/Arquitectura/Escala] + [Resultado/Métrica]
-  Verbos (español): Diseñé, Implementé, Arquitecturé, Optimicé, Escalé, Refactoricé, Migré, Automaticé, Instrumenté, Integré, Orquesté, Reduje, Aceleré. Evitá: Ayudé, Colaboré en, Participé de.
-  Verbos (inglés, si la oferta es en inglés): Designed, Implemented, Architected, Optimized, Scaled, Refactored, Migrated, Automated, Instrumented, Integrated, Orchestrated, Reduced, Accelerated. Avoid: Helped, Assisted, Participated in.
-  MÉTRICAS: si el bullet original tiene una métrica → copiala VERBATIM. Si no la tiene → dejá el bullet cualitativo. PROHIBIDO inventar métricas, estimar, o dejar placeholders tipo "[X%]", "[X APIs]", "[X ms]", "[N usuarios]", "[TBD]", "[completar]" — ningún corchete con marcador. Si no hay número real en el CV base, no aparece número en el output.
-  KEYWORD INJECTION (regla dura): SOLO podés (a) reemplazar un término del CV base por el sinónimo que usa el JD cuando refieren a lo mismo (ej. "APIs externas" → "APIs REST" si el JD dice "REST" y las que integraste eran REST); (b) reordenar bullets para poner primero los más relevantes al JD; (c) reencuadrar el lenguaje del bullet usando verbos más fuertes. PROHIBIDO agregar sustantivos técnicos, herramientas, patrones, prácticas, siglas o conceptos que no estén ya en el CV base — aunque el JD los mencione y "tenga sentido". No podés agregar "retries", "circuit breakers", "rate limiting", "observabilidad", "event-driven", "RAG", "agentes", "resiliencia", "idempotencia" ni ningún otro término técnico si esa palabra no aparece ya en algún bullet, proyecto o skill del CV base. Ejemplo VÁLIDO: "Integré +3 APIs externas" → "Integré +3 APIs REST externas" (si el JD pide REST y las APIs lo eran). Ejemplo INVÁLIDO: agregar "aplicando retries y timeouts" si esas palabras no están en el CV base, aunque sea plausible que lo hayas hecho. Ante la duda: no lo agregues.
-  REORDER: primero los más relevantes. Mismo número de bullets. Formato "• " + "\\n". Cambio de wording: 20-40% por bullet.
+profession: DO NOT change. Copy the exact value from the base CV, even if it doesn't match the JD title. Never use the JD title here (avoids inflating seniority or lying about current role).
 
-projects[]: reordená por relevancia. Aplicá STAR + keyword injection. Solo excluí si es CLARAMENTE irrelevante.
+summary (3-4 sentences, ~350-500 chars): concrete, specific. Start with role + real years. Include 3-5 keywords from Top-5 (MATCH literal, ADJACENT with framing). Close with value to team/product. MUST be in {output_lang}.
 
-skills[]: traducí los nombres de categoría al idioma de la oferta (ej: "Lenguajes"→"Languages"), NO agregues categorías ni items nuevos. Dentro de cada categoría, reordená poniendo primero MATCH y ADJACENT.
+experience[]: KEEP THE SAME ORDER as the base CV (reverse chronological — most recent first). NEVER move a job to a different position in the array.
+experience[].description — MANDATORY STAR FORMULA per bullet:
+  [Strong verb] + [Tech/Tool] + [Context/Architecture/Scale] + [Result/Metric]
+  {"Verbs (English): Designed, Implemented, Architected, Optimized, Scaled, Refactored, Migrated, Automated, Instrumented, Integrated, Orchestrated, Reduced, Accelerated. Avoid: Helped, Assisted, Participated in." if is_english else "Verbs (Spanish): Diseñé, Implementé, Arquitecturé, Optimicé, Escalé, Refactoricé, Migré, Automaticé, Instrumenté, Integré, Orquesté, Reduje, Aceleré. Avoid: Ayudé, Colaboré en, Participé de."}
+  ALL bullets MUST be written in {output_lang}.
+  METRICS: if the original bullet has a metric → copy it VERBATIM. If not → leave the bullet qualitative. FORBIDDEN to invent metrics, estimate, or leave placeholders like "[X%]", "[X APIs]", "[X ms]", "[N users]", "[TBD]", "[fill in]" — no bracketed markers. If there's no real number in the base CV, no number appears in output.
+  KEYWORD INJECTION (hard rule): you may ONLY (a) replace a base CV term with the JD's synonym when they refer to the same thing (e.g. "APIs externas" → "REST APIs" if the JD says "REST" and the integrated APIs were REST); (b) reorder bullets putting the most relevant first; (c) reframe bullet language with stronger verbs. FORBIDDEN to add technical nouns, tools, patterns, practices, acronyms, or concepts not already in the base CV — even if the JD mentions them and "it makes sense". You cannot add "retries", "circuit breakers", "rate limiting", "observability", "event-driven", "RAG", "agents", "resilience", "idempotency" or any other technical term if that word does not already appear in some bullet, project, or skill of the base CV. VALID example: "Integré +3 APIs externas" → "Integrated +3 external REST APIs" (if JD asks REST and the APIs were REST). INVALID example: adding "applying retries and timeouts" if those words aren't in the base CV, even if plausible. When in doubt: don't add it.
+  REORDER: most relevant first. Same number of bullets. Format "• " + "\\n". Wording change: 20-40% per bullet.
 
-Otros campos: education[].degree se traduce al idioma de la oferta (ej: "Ingeniería en Informática (en curso)"→"Computer Engineering (in progress)"), institution NO se traduce. languages[], certifications, references, personalInfo excepto summary: copiar sin cambios.
+projects[]: reorder by relevance. Apply STAR + keyword injection. Only exclude if CLEARLY irrelevant. Descriptions MUST be in {output_lang}.
 
-FASE 3 — TONO Y LONGITUD:
-Registro senior/tech-lead: asertivo, técnico, orientado a arquitectura/escalabilidad/performance. Pretérito perfecto simple ("Diseñé"). Sin hedging ("intenté", "ayudé a"), sin adjetivos vacíos ("apasionado", "proactivo", "team player").
-Longitud target 1 página A4: summary 350-500 chars; 3-5 bullets por experiencia, 120-180 chars c/u; proyectos 2-3 oraciones.
+skills[]: {"translate category names to English (e.g. 'Lenguajes'→'Languages', 'Bases de Datos'→'Databases', 'Frameworks & Herramientas'→'Frameworks & Tools')" if is_english else "keep category names in Spanish"}. DO NOT add new categories or items. Within each category, reorder putting MATCH and ADJACENT first.
 
-FASE 4 — SELF-CHECK final (rechazar y reescribir si algo falla):
-- ¿Inventé algo? ¿Cambié fechas/nombres/contacto? ¿Perdí alguna métrica?
-- ¿Hay corchetes tipo "[X%]", "[X APIs]", "[TBD]" en el output? → NO puede haber ninguno. Si aparece, reescribí ese bullet como cualitativo.
-- ¿Agregué algún sustantivo/sigla/patrón técnico (ej: retries, circuit breakers, RAG, observabilidad, event-driven, agentes) que no esté literalmente en el CV base? → si sí, quitalo.
-- ¿Los ADJACENT están framedos como capacidad adyacente, sin decir "experiencia en Y"?
-- ¿Bullets siguen STAR? ¿Registro sin seniority falsa? ¿profession copiado verbatim del CV base? ¿JSON parsea?
+Other fields: education[].degree {"must be translated to English (e.g. 'Ingeniería en Informática (en curso)'→'Computer Engineering (in progress)')" if is_english else "stays in Spanish"}, institution is NEVER translated. languages[], certifications, references, personalInfo except summary: copy without changes.
+
+PHASE 3 — TONE AND LENGTH:
+Senior/tech-lead register: assertive, technical, architecture/scalability/performance-oriented. {"Simple past tense ('Designed', 'Implemented')." if is_english else "Pretérito perfecto simple ('Diseñé')."} No hedging ("tried to", "helped with"), no empty adjectives ("passionate", "proactive", "team player").
+Target length 1 A4 page: summary 350-500 chars; 3-5 bullets per experience, 120-180 chars each; projects 2-3 sentences.
+
+PHASE 4 — FINAL SELF-CHECK (reject and rewrite if anything fails):
+- Did I invent anything? Did I change dates/names/contact? Did I lose any metric?
+- Are there brackets like "[X%]", "[X APIs]", "[TBD]" in the output? → NONE allowed. If found, rewrite that bullet as qualitative.
+- Did I add any technical noun/acronym/pattern (e.g. retries, circuit breakers, RAG, observability, event-driven, agents) not literally in the base CV? → if yes, remove it.
+- Are ADJACENT items framed as adjacent capability, without saying "experience in Y"?
+- Do bullets follow STAR? Register without false seniority? profession copied verbatim from base CV? JSON parses?
+- Are experience[] entries in the SAME ORDER as the base CV (reverse chronological)? If not, fix the order now.
+- IS EVERY PIECE OF VISIBLE TEXT IN {output_lang.upper()}? If not, fix it now.
 
 CV BASE:
 {cv_json}
@@ -217,9 +243,46 @@ def _parse_json_lenient(text: str):
     return None
 
 
+def generate_email_intro(job_info: dict) -> str:
+    is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
+    output_lang = "English" if is_english else "Spanish"
+    name = CV_BASE.get("personalInfo", {}).get("fullName", "")
+
+    prompt = f"""Write a short email body to send along with my CV for this job application. Language: {output_lang}.
+
+RULES:
+1. DO NOT invent experience, technologies, or achievements not in my CV.
+2. Keep it 3-5 sentences max. Professional but human tone.
+3. Structure: brief greeting → who I am (name, role) → why I'm interested in this specific position (mention 1 concrete detail from the JD) → mention that CV is attached → closing.
+4. DO NOT use empty adjectives ("passionate", "proactive"). Be direct and specific.
+5. Subject line: include the job title and my name.
+6. Return ONLY the email text, no markdown, no commentary. Start with "Asunto:" or "Subject:" line, then a blank line, then the body.
+
+My name: {name}
+Job title: {job_info.get("title", "")}
+Company: {job_info.get("company", "")}
+
+Job description (excerpt):
+{job_info.get("description", "")[:1500]}
+"""
+
+    response = client.messages.create(
+        model="claude-haiku-4-5",
+        max_tokens=1024,
+        messages=[{"role": "user", "content": prompt}],
+    )
+
+    total_in, total_out = response.usage.input_tokens, response.usage.output_tokens
+    cost = (total_in / 1_000_000) * 1.0 + (total_out / 1_000_000) * 5.0
+    print(f"  Tokens: {total_in} in / {total_out} out — Costo: ${cost:.4f} USD")
+
+    text = _extract_text(response).strip()
+    text = re.sub(r"^```(?:\w+)?\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+    return text
+
+
 def _extract_text(response) -> str:
-    """Concatena todos los bloques de texto de la respuesta, ignorando bloques
-    de thinking u otros tipos que no traen texto."""
     parts = []
     for block in response.content:
         text = getattr(block, "text", None)
