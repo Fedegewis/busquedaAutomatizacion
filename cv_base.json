@@ -4,9 +4,10 @@
     "profession": "Software Developer | Backend & Automation",
     "email": "fedegewis@gmail.com",
     "phone": "1164329613",
-    "city": "Buenos Aires",
+    "city": "Buenos Aires, AR",
     "linkedin": "federico-gewisgold-8729b5187",
-    "website": "",
+    "github": "Fedegewis",
+    "website": "https://fedegewis.vercel.app/",
     "summary": "Software Developer con experiencia en desarrollo backend, optimización de procesos e integración de sistemas y APIs. Especializado en el diseño e implementación de pipelines de datos y sistemas que optimizan procesos operativos mediante Python y JavaScript. Experiencia trabajando con procesamiento de datos, web scraping e integraciones con servicios cloud, enfocándome en la escalabilidad y eficiencia de los sistemas."
   },
   "experience": [
@@ -64,12 +65,12 @@
     }
   ],
   "skills": [
-    "Python", "JavaScript", "Java", "SQL",
-    "REST APIs", "Data Pipelines", "Web Scraping", "Workflow Automation",
-    "Node.js", "Angular", "n8n", "Git", "Jenkins",
-    "AWS", "CI/CD", "Docker",
-    "MySQL", "PostgreSQL",
-    "OpenAI API", "AI Integrations"
+    { "category": "Lenguajes", "items": ["Python", "JavaScript", "Java"] },
+    { "category": "Backend & Data", "items": ["REST APIs", "Data Pipelines", "Web Scraping", "Workflow Automation"] },
+    { "category": "Frameworks & Herramientas", "items": ["Node.js", "Angular", "React", "n8n", "Git", "Jenkins"] },
+    { "category": "Cloud & DevOps", "items": ["AWS", "CI/CD", "Docker"] },
+    { "category": "Bases de Datos", "items": ["MySQL", "PostgreSQL", "SQL", "MongoDB"] },
+    { "category": "IA", "items": ["OpenAI API", "AI Integrations"] }
   ],
   "languages": [
     { "id": "lang1", "language": "Inglés", "level": "Intermedio (B1/B2)" },

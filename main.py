@@ -11,7 +11,8 @@ if not os.getenv("ANTHROPIC_API_KEY"):
 
 from job_scraper import scrape_job_url
 from cv_customizer import customize_cv
-from myats_downloader import download_cv_pdf
+from rxresume_downloader import download_cv_pdf
+from cover_letter import generate_cover_letter
 
 
 def main():
@@ -45,8 +46,12 @@ def main():
     if not _confirm("\n¿La oferta está bien? ¿Customizamos el CV?"):
         return
 
+    want_cover = _confirm("¿Generamos también una cover letter para esta oferta?")
+
+    total_steps = 3 + (1 if want_cover else 0)
+
     # ── 2. Customización con Claude ───────────────────────
-    print("\n[2/3] Customizando CV con Claude...")
+    print(f"\n[2/{total_steps}] Customizando CV con Claude...")
     try:
         customized = customize_cv(job_info)
         print(f"  Summary generado: {customized['personalInfo']['summary'][:80]}...")
@@ -56,16 +61,27 @@ def main():
         return
 
     # ── 3. Descarga del PDF ───────────────────────────────
-    print("\n[3/3] Abriendo myats.xyz y descargando PDF...")
-    print("  (se abrirá una ventana del browser — esperá que cierre sola)")
+    print(f"\n[3/{total_steps}] Generando PDF vía Reactive Resume...")
     try:
         pdf_path = download_cv_pdf(customized, job_info)
     except Exception as e:
         print(f"Error al descargar PDF: {e}")
         return
 
+    cover_path = None
+    if want_cover:
+        # ── 4. Cover letter ───────────────────────────────
+        print(f"\n[4/{total_steps}] Generando cover letter...")
+        try:
+            cover_path = generate_cover_letter(job_info)
+        except Exception as e:
+            print(f"Error al generar cover letter: {e}")
+            # No abortamos: el CV ya se generó, la cover es opcional.
+
     print("\n" + "=" * 50)
     print(f"  CV listo: {pdf_path}")
+    if cover_path:
+        print(f"  Cover letter: {cover_path}")
     print("=" * 50)
 
 
