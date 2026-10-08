@@ -28,6 +28,13 @@ def generate_cover_letter(job_info: dict) -> str:
     la ruta del archivo generado."""
     cv_json = json.dumps(CV_BASE, ensure_ascii=False, indent=2)
 
+    lang_override = job_info.get("lang_override")
+    lang_instruction = (
+        f"Write the cover letter in {lang_override}. This is non-negotiable."
+        if lang_override
+        else "Detectá el idioma de la oferta y escribí la carta en ese idioma (español o inglés)."
+    )
+
     prompt = f"""Sos un writer de cover letters senior para roles tech. Escribí una cover letter para esta oferta específica, en base al CV.
 
 REGLAS INVIOLABLES:
@@ -36,7 +43,7 @@ REGLAS INVIOLABLES:
 3. NO agregar sustantivos técnicos, siglas ni patrones (retries, circuit breakers, RAG, event-driven, agentes, observabilidad, resiliencia, idempotencia, etc.) que no estén literales en el CV base — aunque el JD los mencione y sea plausible que los haya hecho.
 4. NO usar placeholders tipo "[X%]", "[X APIs]", "[TBD]". Si no hay número real en el CV, el párrafo va cualitativo.
 5. NO copiar frases textuales largas del CV. Reformulá con naturalidad.
-6. Detectá el idioma de la oferta y escribí la carta en ese idioma (español o inglés). Nombres propios no se traducen.
+6. {lang_instruction} Nombres propios no se traducen.
 7. Devolvé SOLO el texto de la cover letter, sin markdown, sin encabezados tipo "Cover Letter:", sin comentarios previos ni posteriores.
 
 FORMATO:

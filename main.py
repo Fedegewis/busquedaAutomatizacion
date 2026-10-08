@@ -46,6 +46,9 @@ def main():
     if not _confirm("\n¿La oferta está bien? ¿Customizamos el CV?"):
         return
 
+    lang_choice = _choose_language(job_info)
+    job_info["lang_override"] = lang_choice
+
     want_cover = _confirm("¿Generamos también una cover letter para esta oferta?")
     want_email = _confirm("¿Lo vas a enviar por mail? (te armo el texto de presentación)")
 
@@ -99,6 +102,25 @@ def main():
         print("─" * 50)
         print(email_text)
         print("─" * 50)
+
+
+def _choose_language(job_info: dict) -> str:
+    """Ask the user which language the CV should be in."""
+    from cv_customizer import _detect_english
+    is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
+    detected = "English" if is_english else "Spanish"
+
+    print(f"\n  Idioma detectado de la oferta: {detected}")
+    print("  1) English")
+    print("  2) Español")
+    print(f"  Enter) Usar detectado ({detected})")
+    choice = input("  ¿En qué idioma querés el CV? ").strip()
+
+    if choice == "1":
+        return "English"
+    elif choice == "2":
+        return "Spanish"
+    return detected
 
 
 def _confirm(msg: str) -> bool:

@@ -81,9 +81,14 @@ def _detect_english(title: str, description: str) -> bool:
 def customize_cv(job_info: dict) -> dict:
     cv_json = json.dumps(CV_BASE, ensure_ascii=False, indent=2)
 
-    is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
-    output_lang = "English" if is_english else "Spanish"
-    print(f"  Idioma detectado: {output_lang}")
+    lang_override = job_info.get("lang_override")
+    if lang_override:
+        output_lang = lang_override
+        is_english = output_lang == "English"
+    else:
+        is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
+        output_lang = "English" if is_english else "Spanish"
+    print(f"  Idioma del CV: {output_lang}")
 
     prompt = f"""You are a senior CV writer specialized in tech and ATS optimization. Customize the base CV to maximize match with the job offer without inventing anything.
 
@@ -244,8 +249,12 @@ def _parse_json_lenient(text: str):
 
 
 def generate_email_intro(job_info: dict) -> str:
-    is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
-    output_lang = "English" if is_english else "Spanish"
+    lang_override = job_info.get("lang_override")
+    if lang_override:
+        output_lang = lang_override
+    else:
+        is_english = _detect_english(job_info.get("title", ""), job_info.get("description", ""))
+        output_lang = "English" if is_english else "Spanish"
     name = CV_BASE.get("personalInfo", {}).get("fullName", "")
 
     prompt = f"""Write a short email body to send along with my CV for this job application. Language: {output_lang}.
