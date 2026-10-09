@@ -1,16 +1,18 @@
 # Job Application CV Automator
 
-CLI tool that automates tailoring a CV for each job application. Paste a job posting URL, and it scrapes the listing, uses Claude AI to customize your CV to match the role, and generates a ready-to-send PDF.
+CLI tool that automates tailoring a CV for each job application. Give it a job posting (as a URL or as pasted text) and it uses Claude AI to customize your CV to match the role, generating a ready-to-send PDF.
 
 It **does not** submit or send the CV anywhere — it produces a PDF in `output/` that you upload manually.
 
 ## How it works
 
 ```
-URL in  →  Scrape job posting  →  AI customization  →  PDF out
+Job posting (URL or text)  →  AI customization  →  PDF out
 ```
 
-1. **Scrape** — Playwright extracts the job title, company, and description from any job posting URL (LinkedIn or generic career pages)
+1. **Input** — two modes:
+   - `main.py`: paste a URL, Playwright scrapes title, company, and description (LinkedIn or generic career pages)
+   - `main_texto.py`: paste the full text of the offer directly (useful for WhatsApp/email offers or sites that block scraping); Claude extracts title and company from the text
 2. **Customize** — Claude AI rewrites the CV to match the job description, reordering and rephrasing content to maximize relevance. It never invents experience, skills, or metrics — only reshapes what's already there
 3. **Generate PDF** — Sends the customized CV to [Reactive Resume](https://rxresu.me) via API, using a pre-configured template, and downloads the final PDF
 4. **Extras** — Optionally generates a cover letter and an email introduction text, both tailored to the specific job
@@ -43,11 +45,21 @@ BASE_RESUME_ID=your-template-uuid
 
 ## Usage
 
+Two entry points depending on how you got the offer:
+
+**From a URL** (LinkedIn or any career page):
 ```bash
 python main.py
 ```
+Paste the URL and the script scrapes the job data with Playwright.
 
-The script walks you through each step interactively: paste a URL, confirm the scraped data, choose whether to generate a cover letter and email text, and get the PDF in `output/`.
+**From pasted text** (WhatsApp, email, Telegram, or any site where scraping fails):
+```bash
+python main_texto.py
+```
+Paste the full offer text, finish with `FIN` on its own line. Claude extracts the title and company; if it can't, it asks you.
+
+Both scripts then walk you through the same steps: confirm data, pick language, choose whether to generate a cover letter and email text, and get the PDF in `output/`.
 
 ## Output
 
