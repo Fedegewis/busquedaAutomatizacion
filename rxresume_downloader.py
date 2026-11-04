@@ -80,16 +80,23 @@ def download_cv_pdf(cv_data: dict, job_info: dict) -> str:
 
 def _duplicate_resume(session, base_id: str, company_slug: str, title_slug: str, today: str) -> str:
     unique = uuid.uuid4().hex[:8]
-    # slug: identificador interno (no aparece en el PDF), lo dejamos descriptivo
-    # para poder rastrear la copia si KEEP_GENERATED_RESUME está activo.
     slug = f"{company_slug}-{title_slug}-{today}-{unique}"[:60]
-    # name: rxresu.me lo usa como título del documento PDF (visible en las
-    # propiedades del archivo que ve el reclutador). NUNCA incluir empresa
-    # ni puesto acá — dejarlo neutro.
     name = "Federico Gewisgold - CV"
     payload = {"name": name, "slug": slug, "tags": ["job-automator"]}
-    resp = session.post(f"{RR_BASE_URL}/resumes/{base_id}/duplicate", json=payload, timeout=30)
-    resp.raise_for_status()
+    url = f"{RR_BASE_URL}/resumes/{base_id}/duplicate"
+
+    for attempt in range(3):
+        body = payload if attempt == 0 else {"name": name, "tags": ["job-automator"]}
+        resp = session.post(url, json=body, timeout=30)
+        if resp.ok:
+            break
+        last_err = f"HTTP {resp.status_code}: {resp.text[:300]}"
+        if resp.status_code < 500 and attempt > 0:
+            raise RuntimeError(f"Error al duplicar resume: {last_err}")
+        time.sleep(2 * (attempt + 1))
+    else:
+        raise RuntimeError(f"Error al duplicar resume tras 3 intentos: {last_err}")
+
     dup_id = resp.json()
     if not isinstance(dup_id, str):
         raise RuntimeError(f"Respuesta inesperada al duplicar resume: {dup_id!r}")
@@ -97,18 +104,29 @@ def _duplicate_resume(session, base_id: str, company_slug: str, title_slug: str,
 
 
 def _get_resume(session, resume_id: str) -> dict:
-    resp = session.get(f"{RR_BASE_URL}/resumes/{resume_id}", timeout=30)
-    resp.raise_for_status()
+    resp = _request_with_retry(session, "GET", f"{RR_BASE_URL}/resumes/{resume_id}")
     return resp.json()
 
 
 def _update_resume(session, resume_id: str, data: dict) -> None:
-    resp = session.put(
-        f"{RR_BASE_URL}/resumes/{resume_id}",
+    _request_with_retry(
+        session, "PUT", f"{RR_BASE_URL}/resumes/{resume_id}",
         json={"data": data},
-        timeout=30,
     )
-    resp.raise_for_status()
+
+
+def _request_with_retry(session, method: str, url: str, retries: int = 3, **kwargs) -> requests.Response:
+    kwargs.setdefault("timeout", 30)
+    last_err = None
+    for attempt in range(retries):
+        resp = session.request(method, url, **kwargs)
+        if resp.ok:
+            return resp
+        last_err = f"HTTP {resp.status_code}: {resp.text[:300]}"
+        if resp.status_code < 500 and attempt > 0:
+            break
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"{method} {url.split('/resumes/')[-1]} falló: {last_err}")
 
 
 def _download_pdf(session, resume_id: str) -> bytes:
