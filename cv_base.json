@@ -3,12 +3,12 @@
     "fullName": "Federico Gewisgold",
     "profession": "Software Developer | Backend & Automation",
     "email": "fedegewis@gmail.com",
-    "phone": "1164329613",
+    "phone": "+54 9 11 6432-9613",
     "city": "Buenos Aires, AR",
-    "linkedin": "federico-gewisgold-8729b5187",
-    "github": "Fedegewis",
+    "linkedin": "https://linkedin.com/in/federico-gewisgold-8729b5187",
+    "github": "https://github.com/Fedegewis",
     "website": "https://fedegewis.vercel.app/",
-    "summary": "Software Developer con experiencia en desarrollo backend, optimización de procesos e integración de sistemas y APIs. Especializado en el diseño e implementación de pipelines de datos y sistemas que optimizan procesos operativos mediante Python y JavaScript. Experiencia trabajando con procesamiento de datos, web scraping e integraciones con servicios cloud, enfocándome en la escalabilidad y eficiencia de los sistemas."
+    "summary": "Software Developer con 4+ años de experiencia en desarrollo backend, optimización de procesos e integración de sistemas y APIs. Especializado en el diseño e implementación de pipelines de datos y sistemas que optimizan procesos operativos mediante Python y JavaScript. Experiencia trabajando con procesamiento de datos, web scraping e integraciones con servicios cloud, enfocándome en la escalabilidad y eficiencia de los sistemas."
   },
   "experience": [
     {
@@ -18,7 +18,7 @@
       "startDate": "2024-10",
       "endDate": "",
       "current": true,
-      "description": "• Diseñé e implementé pipelines de datos para automatizar flujos entre múltiples sistemas, mejorando la disponibilidad y consistencia de los datos.\n• Implementé pipelines de web scraping para recolectar, procesar y estructurar datos desde múltiples fuentes de forma automatizada.\n• Diseñé integraciones con +3 APIs externas para sincronizar datos entre sistemas en procesos operativos.\n• Optimicé procesos operativos mediante soluciones automatizadas, reduciendo aproximadamente un 40–60% el tiempo manual en tareas repetitivas."
+      "description": "• Diseñé e implementé pipelines de datos en Python y Node.js para automatizar flujos entre múltiples sistemas, desplegados con Docker en AWS, mejorando la disponibilidad y consistencia de los datos.\n• Implementé pipelines de web scraping en Python para recolectar, procesar y estructurar datos desde múltiples fuentes de forma automatizada.\n• Diseñé integraciones con 3 APIs externas para sincronizar datos entre sistemas, con persistencia en PostgreSQL.\n• Desarrollé servicios backend en Java y Python para procesos operativos internos, reduciendo aproximadamente un 40–60% el tiempo manual en tareas repetitivas."
     },
     {
       "id": "exp2",
@@ -42,11 +42,11 @@
   "education": [
     {
       "id": "edu1",
-      "degree": "Ingeniería en Informática (en curso)",
+      "degree": "Ingeniería en Informática (Graduación esperada: Diciembre 2026)",
       "institution": "UADE - Universidad Argentina de la Empresa",
       "startDate": "2019-08",
       "endDate": "2026-12",
-      "current": true,
+      "current": false,
       "description": ""
     }
   ],
@@ -60,7 +60,7 @@
     {
       "id": "proj2",
       "name": "Job Scraping & Data Pipeline Platform",
-      "description": "Plataforma de scraping y procesamiento de datos para recolectar ofertas laborales desde múltiples fuentes. Diseñé e implementé pipelines de datos en Python para normalización, procesamiento y almacenamiento de información, mejorando la disponibilidad, acceso y reutilización de los datos.",
+      "description": "Plataforma de scraping y procesamiento de datos para recolectar ofertas laborales desde múltiples fuentes. Diseñé e implementé pipelines de datos en Python con almacenamiento en MongoDB para normalización, procesamiento y consulta de información, mejorando la disponibilidad, acceso y reutilización de los datos.",
       "link": ""
     }
   ],

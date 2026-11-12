@@ -265,17 +265,24 @@ def _merge_cv_into_resume(base: dict, cv: dict) -> dict:
         }
         for ref in cv.get("references", [])
     ])
-    profiles = []
     linkedin = (pi.get("linkedin") or "").strip()
     if linkedin:
-        url = linkedin if linkedin.startswith("http") else f"https://linkedin.com/in/{linkedin}"
-        profiles.append(_profile_item("LinkedIn", "linkedin", linkedin, url))
+        linkedin_url = linkedin if linkedin.startswith("http") else f"https://linkedin.com/in/{linkedin}"
+    else:
+        linkedin_url = ""
     github = (pi.get("github") or "").strip()
     if github:
-        url = github if github.startswith("http") else f"https://github.com/{github}"
-        profiles.append(_profile_item("Github", "github", github, url))
-    if profiles:
-        sections["profiles"] = _set_items(sections.get("profiles"), profiles)
+        github_url = github if github.startswith("http") else f"https://github.com/{github}"
+    else:
+        github_url = ""
+    contact_parts = []
+    if linkedin_url:
+        contact_parts.append(linkedin_url.replace("https://", ""))
+    if github_url:
+        contact_parts.append(github_url.replace("https://", ""))
+    if contact_parts:
+        basics["website"] = {"url": linkedin_url or github_url, "label": " | ".join(contact_parts)}
+    sections["profiles"] = _set_items(sections.get("profiles"), [])
 
     merged["sections"] = sections
     return merged
@@ -396,8 +403,10 @@ def _read_meta(meta_path: Path) -> tuple[str, str]:
 def _period(start: str | None, end: str | None, current: bool | None) -> str:
     if not start and not end:
         return ""
-    if current or not end:
+    if current:
         return f"{start or ''} – Present"
+    if not end:
+        return start or ""
     return f"{start or ''} – {end}"
 
 

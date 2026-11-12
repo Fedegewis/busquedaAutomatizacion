@@ -104,7 +104,8 @@ INVIOLABLE RULES:
 
 LANGUAGE RULES for {output_lang} output:
   - Translate to {output_lang}: summary, experience[].description (bullets), projects[].description, education[].degree (e.g. "Ingeniería en Informática (en curso)" → "Computer Engineering (in progress)"), skills[].category (e.g. "Lenguajes" → "Languages", "Bases de Datos" → "Databases", "Frameworks & Herramientas" → "Frameworks & Tools").
-  - DO NOT translate: proper nouns (companies, technologies, institutions), contact data, languages[] (copy that section as-is).
+  - DO NOT translate: proper nouns (companies, technologies, institutions), contact data.
+  - languages[]: if {output_lang} is English, translate language names and levels to English (e.g. "Inglés" → "English", "Intermedio (B1/B2)" → "Intermediate (B1/B2)", "Básico" → "Basic", "Nativo" → "Native"). If {output_lang} is Spanish, keep as-is.
   - If {output_lang} is Spanish, keep everything in Spanish.
 
 PHASE 1 — GAP ANALYSIS (mental, do not output):
@@ -137,6 +138,14 @@ PHASE 3 — TONE AND LENGTH:
 Senior/tech-lead register: assertive, technical, architecture/scalability/performance-oriented. {"Simple past tense ('Designed', 'Implemented')." if is_english else "Pretérito perfecto simple ('Diseñé')."} No hedging ("tried to", "helped with"), no empty adjectives ("passionate", "proactive", "team player").
 Target length 1 A4 page: summary 350-500 chars; 3-5 bullets per experience, 120-180 chars each; projects 2-3 sentences.
 
+ADDITIONAL RULES:
+- The summary says "4+ años" / "4+ years". PRESERVE this metric exactly — never change it to "3+" or any other number.
+- In English output, write numbers before the plus sign: "3+ APIs", "4+ years" — NEVER "+3 APIs" or "+4 years".
+- In Spanish output, the convention is also "3 APIs" or "4+ años" — avoid the "+3" prefix form.
+- Education: if the degree says "Graduación esperada" or "Expected graduation", preserve that phrasing — do NOT replace it with "Present" or "Actualidad" or "(en curso)/(in progress)".
+- DO NOT add generic filler phrases like "applicable to complex feature delivery in SCRUM environments" or similar copy-paste-from-JD language. If Scrum/Agile experience is relevant, mention it concretely in an experience bullet ("worked in 2-week Scrum sprints" etc.), not as a summary qualifier.
+- Section order in output JSON: personalInfo, experience, projects, skills, education, languages, certifications, references.
+
 PHASE 4 — FINAL SELF-CHECK (reject and rewrite if anything fails):
 - Did I invent anything? Did I change dates/names/contact? Did I lose any metric?
 - Are there brackets like "[X%]", "[X APIs]", "[TBD]" in the output? → NONE allowed. If found, rewrite that bullet as qualitative.
@@ -145,6 +154,7 @@ PHASE 4 — FINAL SELF-CHECK (reject and rewrite if anything fails):
 - Do bullets follow STAR? Register without false seniority? profession copied verbatim from base CV? JSON parses?
 - Are experience[] entries in the SAME ORDER as the base CV (reverse chronological)? If not, fix the order now.
 - IS EVERY PIECE OF VISIBLE TEXT IN {output_lang.upper()}? If not, fix it now.
+- Does the summary preserve "4+ años/years"? Are numbers written as "3+" not "+3"? Is the education graduation phrasing preserved?
 
 CV BASE:
 {cv_json}

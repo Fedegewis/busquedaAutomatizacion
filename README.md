@@ -61,6 +61,12 @@ Paste the full offer text, finish with `FIN` on its own line. Claude extracts th
 
 Both scripts then walk you through the same steps: confirm data, pick language, choose whether to generate a cover letter and email text, and get the PDF in `output/`.
 
+**Base CV** (no customization, just the base CV as-is → PDF):
+```bash
+python generate_base_cv.py
+```
+Generates a clean ATS-friendly PDF directly from `cv_base.json`, without any Claude AI customization. Useful for talent databases or portals where a generic CV is enough.
+
 ## Output
 
 ```
