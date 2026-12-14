@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from ats_report import build_report
 from rxresume_downloader import download_cv_pdf
 
 CV_BASE_PATH = Path("cv_base.json")
@@ -42,8 +43,9 @@ def main():
 
     print("Generando PDF del CV base (sin customización)...")
     try:
-        pdf_path = download_cv_pdf(cv_data, job_info)
+        pdf_path = download_cv_pdf(cv_data, job_info, "Spanish")
         print(f"\nCV base generado: {pdf_path}")
+        print(build_report(pdf_path, cv_data, [], "Spanish"))
     except Exception as e:
         print(f"Error: {e}")
         sys.exit(1)

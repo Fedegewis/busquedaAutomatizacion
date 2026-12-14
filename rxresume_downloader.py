@@ -1,45 +1,79 @@
 """Genera el PDF final usando la API de Reactive Resume (rxresu.me).
 
-El usuario arma UN resume "plantilla" en rxresu.me (con el template, layout,
-colores y tipografía que quiera). En cada corrida, este módulo:
+El usuario arma UN resume "plantilla" en rxresu.me (template, colores,
+tipografía). En cada corrida, este módulo:
 
     1. POST /resumes/{id}/duplicate  -> clona esa plantilla
     2. GET  /resumes/{id}            -> trae la copia (con el estilo intacto)
-    3. mergea los datos customizados por Claude sobre la copia
-       (SOLO basics/summary/sections.items — nunca toca metadata/design/layout)
+    3. mergea los datos customizados por Claude sobre la copia y ajusta, SOLO
+       en la copia: idioma (locale), títulos de sección y orden de secciones
+       (Experiencia antes que Educación), para que un ATS los lea bien
     4. PUT  /resumes/{id}            -> guarda
     5. GET  /resumes/{id}/pdf        -> descarga el PDF binario
     6. DELETE /resumes/{id}          -> limpia la copia
 
-La plantilla se identifica por slug (visible en la URL del editor de rxresu.me
-cuando editás el resume) — configurable vía BASE_RESUME_SLUG en .env.
+La plantilla se identifica por BASE_RESUME_ID en .env (UUID visible en la URL
+del editor: rxresu.me/builder/<ID>). La plantilla original nunca se modifica.
 """
-import json
 import os
-import re
 import time
 import uuid
-from datetime import date, datetime
-from pathlib import Path
+from datetime import date
 
 import requests
 
-OUTPUT_DIR = Path("output")
-OUTPUT_DIR.mkdir(exist_ok=True)
-META_DIR = OUTPUT_DIR / ".meta"
-META_DIR.mkdir(exist_ok=True)
+from output_utils import OUTPUT_DIR, archive_existing, ensure_dirs, slugify, write_meta
 
 RR_BASE_URL = "https://rxresu.me/api/openapi"
 
+PDF_FILENAME = "Federico_Gewisgold-cv.pdf"
 
-def download_cv_pdf(cv_data: dict, job_info: dict) -> str:
+# Títulos estándar que los ATS reconocen, por idioma del CV.
+SECTION_TITLES = {
+    "English": {
+        "summary": "Summary",
+        "experience": "Experience",
+        "projects": "Projects",
+        "education": "Education",
+        "skills": "Skills",
+        "languages": "Languages",
+        "certifications": "Certifications",
+        "references": "References",
+    },
+    "Spanish": {
+        "summary": "Perfil profesional",
+        "experience": "Experiencia",
+        "projects": "Proyectos",
+        "education": "Educación",
+        "skills": "Habilidades",
+        "languages": "Idiomas",
+        "certifications": "Certificaciones",
+        "references": "Referencias",
+    },
+}
+LOCALES = {"English": "en-US", "Spanish": "es-ES"}
+
+# Orden deseado dentro de cada columna de la plantilla. Lo que no aparece acá
+# queda después, en el orden que ya tenía.
+SECTION_ORDER = ["profiles", "summary", "experience", "projects", "education",
+                 "skills", "certifications", "languages"]
+
+MONTHS = {
+    "English": ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    "Spanish": ["ene.", "feb.", "mar.", "abr.", "may.", "jun.",
+                "jul.", "ago.", "sep.", "oct.", "nov.", "dic."],
+}
+PRESENT = {"English": "Present", "Spanish": "Actualidad"}
+
+
+def download_cv_pdf(cv_data: dict, job_info: dict, language: str = "Spanish") -> str:
     api_key = os.getenv("REACTIVE_RESUME_API_KEY")
     if not api_key:
         raise RuntimeError(
             "Falta REACTIVE_RESUME_API_KEY en .env — generala en "
             "rxresu.me → Settings → API Keys"
         )
-
     base_id = os.getenv("BASE_RESUME_ID")
     if not base_id:
         raise RuntimeError(
@@ -47,30 +81,31 @@ def download_cv_pdf(cv_data: dict, job_info: dict) -> str:
             "rxresu.me con el diseño que quieras, y pegá su ID (el UUID que "
             "aparece en la URL del editor: rxresu.me/builder/<ID>)."
         )
+    if language not in SECTION_TITLES:
+        language = "Spanish"
     keep_copy = os.getenv("KEEP_GENERATED_RESUME", "").lower() in ("1", "true", "yes")
 
-    company_slug = _slugify(job_info.get("company", "empresa"))
-    title_slug = _slugify(job_info.get("title", "posicion"))[:30]
-    today = date.today().isoformat()
+    company_slug = slugify(job_info.get("company", ""), "empresa")
+    title_slug = slugify(job_info.get("title", ""), "posicion")[:30]
 
     session = requests.Session()
     session.headers.update({"x-api-key": api_key})
 
-    dup_id = _duplicate_resume(session, base_id, company_slug, title_slug, today)
+    dup_id = _duplicate_resume(session, base_id, company_slug, title_slug)
     try:
         base = _get_resume(session, dup_id)
-        merged = _merge_cv_into_resume(base["data"], cv_data)
+        merged = _merge_cv_into_resume(base["data"], cv_data, language)
         _update_resume(session, dup_id, merged)
         pdf_bytes = _download_pdf(session, dup_id)
     finally:
         if not keep_copy:
             _delete_resume(session, dup_id)
 
-    filename = "Federico_Gewisgold-cv.pdf"
-    output_path = OUTPUT_DIR / filename
-    _archive_existing(output_path)
+    ensure_dirs()
+    output_path = OUTPUT_DIR / PDF_FILENAME
+    archive_existing(output_path)
     output_path.write_bytes(pdf_bytes)
-    _write_meta(output_path, company_slug, title_slug)
+    write_meta(output_path, company_slug, title_slug=title_slug, language=language)
 
     print(f"  Guardado en: {output_path}")
     return str(output_path)
@@ -78,15 +113,17 @@ def download_cv_pdf(cv_data: dict, job_info: dict) -> str:
 
 # ── HTTP helpers ────────────────────────────────────────────────────────────
 
-def _duplicate_resume(session, base_id: str, company_slug: str, title_slug: str, today: str) -> str:
+def _duplicate_resume(session, base_id: str, company_slug: str, title_slug: str) -> str:
     unique = uuid.uuid4().hex[:8]
-    slug = f"{company_slug}-{title_slug}-{today}-{unique}"[:60]
+    slug = f"{company_slug}-{title_slug}-{date.today().isoformat()}-{unique}"[:60]
     name = "Federico Gewisgold - CV"
-    payload = {"name": name, "slug": slug, "tags": ["job-automator"]}
     url = f"{RR_BASE_URL}/resumes/{base_id}/duplicate"
 
+    last_err = None
     for attempt in range(3):
-        body = payload if attempt == 0 else {"name": name, "tags": ["job-automator"]}
+        body = {"name": name, "tags": ["job-automator"]}
+        if attempt == 0:
+            body["slug"] = slug
         resp = session.post(url, json=body, timeout=30)
         if resp.ok:
             break
@@ -104,15 +141,11 @@ def _duplicate_resume(session, base_id: str, company_slug: str, title_slug: str,
 
 
 def _get_resume(session, resume_id: str) -> dict:
-    resp = _request_with_retry(session, "GET", f"{RR_BASE_URL}/resumes/{resume_id}")
-    return resp.json()
+    return _request_with_retry(session, "GET", f"{RR_BASE_URL}/resumes/{resume_id}").json()
 
 
 def _update_resume(session, resume_id: str, data: dict) -> None:
-    _request_with_retry(
-        session, "PUT", f"{RR_BASE_URL}/resumes/{resume_id}",
-        json={"data": data},
-    )
+    _request_with_retry(session, "PUT", f"{RR_BASE_URL}/resumes/{resume_id}", json={"data": data})
 
 
 def _request_with_retry(session, method: str, url: str, retries: int = 3, **kwargs) -> requests.Response:
@@ -149,14 +182,15 @@ def _delete_resume(session, resume_id: str) -> None:
 
 
 # ── Mapeo cv_base.json  →  Reactive Resume ResumeData ───────────────────────
-# Solo pisamos basics/summary y los items[] de cada sección. Metadata (template,
-# layout, colores, tipografía, márgenes) se mantiene tal como el usuario la
-# configuró en la plantilla base.
+# Se pisan basics, summary y los items[] de cada sección. Del diseño solo se
+# tocan locale, títulos de sección y orden de secciones; template, colores,
+# tipografía y márgenes quedan como el usuario los configuró.
 
-def _merge_cv_into_resume(base: dict, cv: dict) -> dict:
+def _merge_cv_into_resume(base: dict, cv: dict, language: str) -> dict:
     merged = dict(base)
-
+    titles = SECTION_TITLES[language]
     pi = cv.get("personalInfo", {})
+
     basics = dict(merged.get("basics", {}))
     basics.update({
         "name": pi.get("fullName", ""),
@@ -165,270 +199,234 @@ def _merge_cv_into_resume(base: dict, cv: dict) -> dict:
         "phone": pi.get("phone", ""),
         "location": pi.get("city", ""),
     })
-    website_url = pi.get("website", "") or ""
-    basics["website"] = {"url": website_url, "label": ""}
+    basics["website"] = _contact_line(pi)
     merged["basics"] = basics
 
     summary = dict(merged.get("summary", {}))
     summary["content"] = _text_to_html(pi.get("summary", ""))
+    summary["title"] = titles["summary"]
     merged["summary"] = summary
 
+    def dates(item):
+        return _dates(item.get("startDate"), item.get("endDate"), item.get("current"))
+
+    def period(item):
+        return _period(item.get("startDate"), item.get("endDate"), item.get("current"), language)
+
     sections = dict(merged.get("sections", {}))
-    sections["experience"] = _set_items(sections.get("experience"), [
+    sections["experience"] = _set_items(sections.get("experience"), titles["experience"], [
         {
-            "id": exp.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "company": exp.get("company", ""),
             "position": exp.get("jobTitle", ""),
-            "location": "",
-            "period": _period(exp.get("startDate"), exp.get("endDate"), exp.get("current")),
-            "website": {"url": "", "label": "", "inlineLink": False},
-            "summary": _text_to_html(exp.get("description", "")),
+            "location": exp.get("location", ""),
+            "period": period(exp),
+            "dates": dates(exp),
+            "website": _link(""),
             "description": _text_to_html(exp.get("description", "")),
             "roles": [],
         }
         for exp in cv.get("experience", [])
     ])
-    sections["education"] = _set_items(sections.get("education"), [
+    sections["education"] = _set_items(sections.get("education"), titles["education"], [
         {
-            "id": edu.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "school": edu.get("institution", ""),
             "degree": edu.get("degree", ""),
             "area": "",
             "grade": "",
-            "location": "",
-            "period": _period(edu.get("startDate"), edu.get("endDate"), edu.get("current")),
-            "website": {"url": "", "label": "", "inlineLink": False},
-            "summary": _text_to_html(edu.get("description", "")),
+            "location": edu.get("location", ""),
+            "period": period(edu),
+            "dates": dates(edu),
+            "website": _link(""),
             "description": _text_to_html(edu.get("description", "")),
         }
         for edu in cv.get("education", [])
     ])
-    sections["projects"] = _set_items(sections.get("projects"), [
+    sections["projects"] = _set_items(sections.get("projects"), titles["projects"], [
         {
-            "id": proj.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "name": proj.get("name", ""),
-            "period": "",
-            "website": {"url": proj.get("link", "") or "", "label": "", "inlineLink": False},
-            "summary": _text_to_html(proj.get("description", "")),
+            "period": period(proj),
+            "dates": dates(proj),
+            "website": _link(proj.get("link", "")),
             "description": _text_to_html(proj.get("description", "")),
-            "keywords": [],
         }
         for proj in cv.get("projects", [])
     ])
-    sections["skills"] = _set_items(sections.get("skills"), [
-        _skill_item(entry)
-        for entry in cv.get("skills", [])
+    sections["skills"] = _set_items(sections.get("skills"), titles["skills"], [
+        _skill_item(entry) for entry in cv.get("skills", [])
     ])
-    sections["languages"] = _set_items(sections.get("languages"), [
+    sections["languages"] = _set_items(sections.get("languages"), titles["languages"], [
         {
-            "id": lang.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "language": lang.get("language", ""),
             "fluency": lang.get("level", ""),
             "level": 0,
-            "description": "",
         }
         for lang in cv.get("languages", [])
     ])
-    sections["certifications"] = _set_items(sections.get("certifications"), [
+    sections["certifications"] = _set_items(sections.get("certifications"), titles["certifications"], [
         {
-            "id": cert.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "title": cert.get("name", ""),
             "issuer": cert.get("issuer", ""),
             "date": cert.get("date", ""),
-            "website": {"url": cert.get("link", "") or "", "label": "", "inlineLink": False},
-            "summary": _text_to_html(cert.get("description", "")),
+            "website": _link(cert.get("link", "")),
             "description": _text_to_html(cert.get("description", "")),
         }
         for cert in cv.get("certifications", [])
     ])
-    sections["references"] = _set_items(sections.get("references"), [
+    sections["references"] = _set_items(sections.get("references"), titles["references"], [
         {
-            "id": ref.get("id") or uuid.uuid4().hex,
-            "visible": True,
+            "id": _new_id(),
             "hidden": False,
             "name": ref.get("name", ""),
             "position": ref.get("position", ""),
             "phone": ref.get("phone", ""),
-            "website": {"url": "", "label": "", "inlineLink": False},
-            "summary": _text_to_html(ref.get("description", "")),
+            "website": _link(""),
             "description": _text_to_html(ref.get("description", "")),
         }
         for ref in cv.get("references", [])
     ])
-    linkedin = (pi.get("linkedin") or "").strip()
-    if linkedin:
-        linkedin_url = linkedin if linkedin.startswith("http") else f"https://linkedin.com/in/{linkedin}"
-    else:
-        linkedin_url = ""
-    github = (pi.get("github") or "").strip()
-    if github:
-        github_url = github if github.startswith("http") else f"https://github.com/{github}"
-    else:
-        github_url = ""
-    contact_parts = []
-    if linkedin_url:
-        contact_parts.append(linkedin_url.replace("https://", ""))
-    if github_url:
-        contact_parts.append(github_url.replace("https://", ""))
-    if contact_parts:
-        basics["website"] = {"url": linkedin_url or github_url, "label": " | ".join(contact_parts)}
-    sections["profiles"] = _set_items(sections.get("profiles"), [])
-
+    # LinkedIn/GitHub/portfolio van como texto plano en la línea de contacto
+    # (ver _contact_line): así el ATS ve las URLs completas. La sección de
+    # perfiles con íconos solo mostraría el username.
+    sections["profiles"] = _set_items(sections.get("profiles"), None, [])
     merged["sections"] = sections
+
+    merged["metadata"] = _adjust_metadata(merged.get("metadata", {}), language)
     return merged
 
 
-def _profile_item(network: str, icon: str, username_raw: str, url: str) -> dict:
-    username = username_raw.rstrip("/").split("/")[-1]
-    return {
-        "id": uuid.uuid4().hex,
-        "visible": True,
-        "hidden": False,
-        "network": network,
-        "username": username,
-        "icon": icon,
-        "iconColor": "",
-        "url": {"url": url, "label": "", "inlineLink": False},
-        "website": {"url": url, "label": "", "inlineLink": False},
-    }
+def _adjust_metadata(metadata: dict, language: str) -> dict:
+    metadata = dict(metadata)
+    page = dict(metadata.get("page", {}))
+    page["locale"] = LOCALES[language]
+    metadata["page"] = page
+
+    layout = dict(metadata.get("layout", {}))
+    pages = []
+    for pg in layout.get("pages", []):
+        pg = dict(pg)
+        for column in ("main", "sidebar"):
+            if isinstance(pg.get(column), list):
+                pg[column] = _reorder(pg[column])
+        pages.append(pg)
+    if pages:
+        layout["pages"] = pages
+    metadata["layout"] = layout
+    return metadata
+
+
+def _reorder(column: list) -> list:
+    rank = {name: i for i, name in enumerate(SECTION_ORDER)}
+    known = sorted((s for s in column if s in rank), key=lambda s: rank[s])
+    return known + [s for s in column if s not in rank]
+
+
+def _contact_line(pi: dict) -> dict:
+    """Una sola línea 'linkedin.com/in/... | github.com/... | sitio' con las
+    URLs completas como texto (lo que lee el ATS). El link clickeable apunta a
+    LinkedIn, que es lo primero que abre un reclutador."""
+    urls = []
+    linkedin = (pi.get("linkedin") or "").strip()
+    if linkedin:
+        urls.append(linkedin if linkedin.startswith("http") else f"https://linkedin.com/in/{linkedin}")
+    github = (pi.get("github") or "").strip()
+    if github:
+        urls.append(github if github.startswith("http") else f"https://github.com/{github}")
+    website = (pi.get("website") or "").strip()
+    if website:
+        urls.append(website if website.startswith("http") else f"https://{website}")
+    if not urls:
+        return {"url": "", "label": ""}
+    label = " | ".join(u.replace("https://", "").replace("http://", "").rstrip("/") for u in urls)
+    return {"url": urls[0], "label": label}
 
 
 def _skill_item(entry) -> dict:
-    """Acepta:
-      - dict {category, items[]}  -> categoría con keywords (formato del CV)
-      - str "Python"              -> skill individual (retro-compat)
-    """
+    """Acepta dict {category, items[]} (formato del CV) o un str suelto."""
     if isinstance(entry, dict):
         name = entry.get("category") or entry.get("name") or ""
         keywords = entry.get("items") or entry.get("keywords") or []
     else:
         name, keywords = str(entry), []
     return {
-        "id": uuid.uuid4().hex,
-        "visible": True,
+        "id": _new_id(),
         "hidden": False,
-        "name": name,
         "icon": "",
         "iconColor": "",
+        "name": name,
         "proficiency": "",
         "level": 0,
         "keywords": list(keywords),
-        "description": "",
     }
 
 
-def _set_items(base_section: dict | None, items: list) -> dict:
-    """Reemplaza items[] preservando el resto de la config de la sección
-    (title, columns, keepTogether, etc. — la personalización del usuario)."""
+def _set_items(base_section: dict | None, title: str | None, items: list) -> dict:
+    """Reemplaza items[] (y el título, si se pasa) preservando el resto de la
+    config de la sección (columns, keepTogether, etc.)."""
     section = dict(base_section or {})
     section["items"] = items
+    if title is not None:
+        section["title"] = title
     return section
 
 
-# ── Archivado de PDFs anteriores ────────────────────────────────────────────
-
-def _archive_existing(output_path: Path) -> None:
-    """Si ya existe un PDF con el nombre limpio, lo renombra con la empresa
-    del PDF viejo (leída del sidecar .meta.json) + su timestamp de creación,
-    para dejar libre el nombre principal. Así 'Federico_Gewisgold-cv.pdf'
-    siempre es el CV más reciente, y los archivados conservan la empresa
-    correcta para la que fueron generados."""
-    if not output_path.exists():
-        return
-    meta_path = _meta_path(output_path)
-    old_company, old_stamp = _read_meta(meta_path)
-    if not old_stamp:
-        try:
-            mtime = datetime.fromtimestamp(output_path.stat().st_mtime)
-            old_stamp = mtime.strftime("%Y-%m-%d_%H%M")
-        except Exception:
-            old_stamp = date.today().isoformat()
-    if not old_company:
-        old_company = "anterior"
-    stem = output_path.stem  # "Federico_Gewisgold-cv"
-    archived = output_path.with_name(f"{stem}_{old_company}_{old_stamp}.pdf")
-    counter = 2
-    while archived.exists():
-        archived = output_path.with_name(f"{stem}_{old_company}_{old_stamp}_{counter}.pdf")
-        counter += 1
-    output_path.rename(archived)
-    if meta_path.exists():
-        try:
-            meta_path.unlink()
-        except Exception:
-            pass
-    print(f"  (archivado el anterior como: {archived.name})")
+def _link(url: str) -> dict:
+    return {"url": url or "", "label": "", "inlineLink": False}
 
 
-def _meta_path(output_path: Path) -> Path:
-    return META_DIR / (output_path.stem + ".meta.json")
+def _new_id() -> str:
+    return str(uuid.uuid4())
 
 
-def _write_meta(output_path: Path, company_slug: str, title_slug: str) -> None:
-    meta = {
-        "company_slug": company_slug,
-        "title_slug": title_slug,
-        "saved_at": datetime.now().strftime("%Y-%m-%d_%H%M"),
-    }
-    try:
-        _meta_path(output_path).write_text(
-            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-    except Exception:
-        pass  # best-effort: si falla, el archivado usará mtime + "anterior"
+# ── Fechas ──────────────────────────────────────────────────────────────────
+
+def _dates(start: str | None, end: str | None, current: bool | None) -> dict:
+    return {"start": start or None, "end": None if current else (end or None), "present": bool(current)}
 
 
-def _read_meta(meta_path: Path) -> tuple[str, str]:
-    if not meta_path.exists():
-        return "", ""
-    try:
-        data = json.loads(meta_path.read_text(encoding="utf-8"))
-        return data.get("company_slug", ""), data.get("saved_at", "")
-    except Exception:
-        return "", ""
-
-
-# ── Utilidades ──────────────────────────────────────────────────────────────
-
-def _period(start: str | None, end: str | None, current: bool | None) -> str:
+def _period(start: str | None, end: str | None, current: bool | None, language: str) -> str:
+    """'Oct 2024 – Present' / 'oct. 2024 – Actualidad'. Mismo formato en
+    todo el CV para que el ATS calcule bien los años de experiencia."""
     if not start and not end:
         return ""
+    first = _fmt_month(start, language)
     if current:
-        return f"{start or ''} – Present"
+        return f"{first} – {PRESENT[language]}"
     if not end:
-        return start or ""
-    return f"{start or ''} – {end}"
+        return first
+    return f"{first} – {_fmt_month(end, language)}" if first else _fmt_month(end, language)
 
+
+def _fmt_month(value: str | None, language: str) -> str:
+    if not value:
+        return ""
+    try:
+        year, month = value.split("-")[:2]
+        return f"{MONTHS[language][int(month) - 1]} {year}"
+    except (ValueError, IndexError):
+        return value
+
+
+# ── HTML ────────────────────────────────────────────────────────────────────
 
 def _text_to_html(text: str) -> str:
     if not text:
         return ""
     lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
-    bullets = [ln for ln in lines if ln.startswith("•")]
-    if bullets and len(bullets) == len(lines):
+    if all(ln.startswith("•") for ln in lines):
         items = "".join(f"<li>{_esc(ln.lstrip('•').strip())}</li>" for ln in lines)
         return f"<ul>{items}</ul>"
     return "<p>" + "<br>".join(_esc(ln) for ln in lines) + "</p>"
 
 
 def _esc(s: str) -> str:
-    return (s.replace("&", "&amp;")
-             .replace("<", "&lt;")
-             .replace(">", "&gt;"))
-
-
-def _slugify(text: str) -> str:
-    text = (text or "").lower().strip()
-    text = re.sub(r"[^\w\s-]", "", text)
-    text = re.sub(r"[\s_-]+", "-", text)
-    return text or "cv"
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

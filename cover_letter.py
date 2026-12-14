@@ -9,18 +9,13 @@ Los anteriores se archivan como _<empresa>_<timestamp>.txt usando un sidecar
 """
 import json
 import re
-from datetime import date, datetime
 from pathlib import Path
 
-from anthropic import Anthropic
+import llm
+from output_utils import OUTPUT_DIR, archive_existing, ensure_dirs, slugify, write_meta
 
-client = Anthropic()
-
-CV_BASE = json.loads(Path("cv_base.json").read_text(encoding="utf-8"))
-OUTPUT_DIR = Path("output")
-OUTPUT_DIR.mkdir(exist_ok=True)
-META_DIR = OUTPUT_DIR / ".meta"
-META_DIR.mkdir(exist_ok=True)
+BASE_DIR = Path(__file__).resolve().parent
+CV_BASE = json.loads((BASE_DIR / "cv_base.json").read_text(encoding="utf-8"))
 
 
 def generate_cover_letter(job_info: dict) -> str:
@@ -55,7 +50,7 @@ FORMATO:
   3. Cierre: valor concreto que podría aportar + disponibilidad para conversar. Sin adulación vacía.
 - Firma con el nombre completo del CV.
 
-TONO: profesional, directo, sin hedging ("quizás", "podría intentar"), sin adjetivos vacíos ("apasionado", "proactivo", "team player"), sin exagerar. Registro humano, no robótico.
+TONO: profesional, directo, sin hedging ("quizás", "podría intentar"), sin adjetivos vacíos ("apasionado", "proactivo", "team player", "results-driven", "orientado a resultados"), sin exagerar, sin guiones largos (—). Registro humano, no robótico.
 
 SELF-CHECK antes de devolver:
 - ¿Mencioné alguna tech/herramienta/patrón que no esté en el CV base? → sacala.
@@ -72,102 +67,18 @@ Empresa: {job_info.get("company", "")}
 URL: {job_info.get("url", "")}
 
 Descripción:
-{job_info.get("description", "")[:2500]}
+{job_info.get("description", "")[:12000]}
 """
 
-    response = client.messages.create(
-        model="claude-haiku-4-5",
-        max_tokens=2048,
-        messages=[{"role": "user", "content": prompt}],
-    )
-
-    text = _extract_text(response).strip()
+    text = llm.ask([{"role": "user", "content": prompt}], max_tokens=8000, label="Cover letter")
     # Por si igual devuelve fences a pesar de la regla #7
     text = re.sub(r"^```(?:\w+)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
 
-    company_slug = _slugify(job_info.get("company", "empresa"))
+    ensure_dirs()
     output_path = OUTPUT_DIR / "Federico_Gewisgold-cover.txt"
-    _archive_existing(output_path)
+    archive_existing(output_path)
     output_path.write_text(text, encoding="utf-8")
-    _write_meta(output_path, company_slug)
-
-    total_in, total_out = response.usage.input_tokens, response.usage.output_tokens
-    cost = (total_in / 1_000_000) * 1.0 + (total_out / 1_000_000) * 5.0
-    print(f"  Tokens: {total_in} in / {total_out} out — Costo: ${cost:.4f} USD")
+    write_meta(output_path, slugify(job_info.get("company", ""), "empresa"))
     print(f"  Cover letter guardada en: {output_path}")
     return str(output_path)
-
-
-def _extract_text(response) -> str:
-    parts = []
-    for block in response.content:
-        text = getattr(block, "text", None)
-        if text:
-            parts.append(text)
-    return "\n".join(parts)
-
-
-# ── Archivado con sidecar (mismo patrón que rxresume_downloader) ────────────
-
-def _archive_existing(output_path: Path) -> None:
-    if not output_path.exists():
-        return
-    meta_path = _meta_path(output_path)
-    old_company, old_stamp = _read_meta(meta_path)
-    if not old_stamp:
-        try:
-            mtime = datetime.fromtimestamp(output_path.stat().st_mtime)
-            old_stamp = mtime.strftime("%Y-%m-%d_%H%M")
-        except Exception:
-            old_stamp = date.today().isoformat()
-    if not old_company:
-        old_company = "anterior"
-    stem = output_path.stem
-    suffix = output_path.suffix
-    archived = output_path.with_name(f"{stem}_{old_company}_{old_stamp}{suffix}")
-    counter = 2
-    while archived.exists():
-        archived = output_path.with_name(f"{stem}_{old_company}_{old_stamp}_{counter}{suffix}")
-        counter += 1
-    output_path.rename(archived)
-    if meta_path.exists():
-        try:
-            meta_path.unlink()
-        except Exception:
-            pass
-    print(f"  (archivada la anterior como: {archived.name})")
-
-
-def _meta_path(output_path: Path) -> Path:
-    return META_DIR / (output_path.stem + ".meta.json")
-
-
-def _write_meta(output_path: Path, company_slug: str) -> None:
-    meta = {
-        "company_slug": company_slug,
-        "saved_at": datetime.now().strftime("%Y-%m-%d_%H%M"),
-    }
-    try:
-        _meta_path(output_path).write_text(
-            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-    except Exception:
-        pass
-
-
-def _read_meta(meta_path: Path) -> tuple[str, str]:
-    if not meta_path.exists():
-        return "", ""
-    try:
-        data = json.loads(meta_path.read_text(encoding="utf-8"))
-        return data.get("company_slug", ""), data.get("saved_at", "")
-    except Exception:
-        return "", ""
-
-
-def _slugify(text: str) -> str:
-    text = (text or "").lower().strip()
-    text = re.sub(r"[^\w\s-]", "", text)
-    text = re.sub(r"[\s_-]+", "-", text)
-    return text or "empresa"

@@ -7,20 +7,22 @@ It **does not** submit or send the CV anywhere — it produces a PDF in `output/
 ## How it works
 
 ```
-Job posting (URL or text)  →  AI customization  →  PDF out
+Job posting (URL or text)  →  AI customization  →  PDF out  →  ATS check
 ```
 
 1. **Input** — two modes:
    - `main.py`: paste a URL, Playwright scrapes title, company, and description (LinkedIn or generic career pages)
    - `main_texto.py`: paste the full text of the offer directly (useful for WhatsApp/email offers or sites that block scraping); Claude extracts title and company from the text
-2. **Customize** — Claude AI rewrites the CV to match the job description, reordering and rephrasing content to maximize relevance. It never invents experience, skills, or metrics — only reshapes what's already there
-3. **Generate PDF** — Sends the customized CV to [Reactive Resume](https://rxresu.me) via API, using a pre-configured template, and downloads the final PDF
-4. **Extras** — Optionally generates a cover letter and an email introduction text, both tailored to the specific job
+2. **Customize** — Claude AI rewrites the CV to match the full job description, reordering and rephrasing content and using the offer's exact wording for skills you actually have. The headline under your name is picked from a list of real titles (`headlineOptions` in `cv_base.json`). It never invents experience, skills, or metrics — only reshapes what's already there
+3. **Generate PDF** — Sends the customized CV to [Reactive Resume](https://rxresu.me) via API, using a pre-configured template, and downloads the final PDF. Section headings and dates come out in the CV's language, with Experience before Education
+4. **ATS check** — Reads the PDF text the way an ATS would and reports which of the offer's keywords are covered or missing, page count, and whether section headings are in the right language
+5. **Extras** — Optionally generates a cover letter and an email introduction text, both tailored to the specific job
 
 ## Stack
 
 - **Python** — core pipeline
 - **Playwright** — headless browser for scraping job postings
+- **pypdf** — reads the generated PDF for the ATS check
 - **Anthropic API (Claude)** — CV customization, cover letter, and email generation
 - **Reactive Resume API** — PDF generation with consistent formatting
 
@@ -37,11 +39,13 @@ Create a `.env` file:
 ANTHROPIC_API_KEY=sk-ant-...
 REACTIVE_RESUME_API_KEY=your-key
 BASE_RESUME_ID=your-template-uuid
+CLAUDE_MODEL=claude-opus-5-5   # optional
 ```
 
 - `ANTHROPIC_API_KEY` — from [console.anthropic.com](https://console.anthropic.com) (API credits, separate from Claude Pro/Max subscription)
 - `REACTIVE_RESUME_API_KEY` — from [rxresu.me](https://rxresu.me) > Settings > API Keys
 - `BASE_RESUME_ID` — UUID of your template resume in Reactive Resume (visible in the editor URL)
+- `CLAUDE_MODEL` — optional; defaults to `claude-opus-5-5`. Cheaper: `claude-sonnet-5-5` or `claude-haiku-5-5`
 
 ## Usage
 
@@ -81,4 +85,4 @@ Each run archives the previous output with the company name and timestamp, so no
 
 ## Cost
 
-~$0.01-0.05 USD per application (Claude API usage). With $5 in API credits you can generate 100+ customized CVs.
+Each run prints the exact tokens and cost. Rough estimate with the default `claude-opus-5-5`: about $0.10-0.20 USD per CV (more if you also generate the cover letter and email). Setting `CLAUDE_MODEL=claude-sonnet-5-5` halves that, and `claude-haiku-5-5` costs a fraction of a cent, at the price of following the no-invention rules less reliably.

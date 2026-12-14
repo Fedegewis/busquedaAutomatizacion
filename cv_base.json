@@ -2,6 +2,14 @@
   "personalInfo": {
     "fullName": "Federico Gewisgold",
     "profession": "Software Developer | Backend & Automation",
+    "headlineOptions": [
+      "Software Developer | Backend & Automation",
+      "Backend Developer | Python & Node.js",
+      "Backend Developer | Java & Python",
+      "Python Developer | Backend & Data Pipelines",
+      "Software Engineer | Backend & Integrations",
+      "Automation Developer | Data Pipelines & APIs"
+    ],
     "email": "fedegewis@gmail.com",
     "phone": "+54 9 11 6432-9613",
     "city": "Buenos Aires, AR",

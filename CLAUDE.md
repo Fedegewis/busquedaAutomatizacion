@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A CLI tool that automates customizing a CV (résumé) for a specific job posting: scrape the job offer → have Claude rewrite the CV to match it → generate a PDF. It exists to replace Federico's manual process of copy-pasting into ChatGPT and a CV builder site for every application.
+A CLI tool that automates customizing a CV (résumé) for a specific job posting: get the job offer → have Claude rewrite the CV to match it → generate an ATS-friendly PDF → check it. It exists to replace Federico's manual process of copy-pasting into ChatGPT and a CV builder site for every application.
 
-The tool does **not** submit or send the CV anywhere — it only produces a PDF in `output/`. The user still applies manually wherever the job is posted.
+The tool does **not** submit or send the CV anywhere — it only produces files in `output/`. The user still applies manually wherever the job is posted.
 
 ## Commands
 
@@ -16,29 +16,37 @@ pip install -r requirements.txt
 playwright install chromium
 
 # Run
-python main.py
+python main.py            # job offer from a URL (scraped with Playwright)
+python main_texto.py      # job offer pasted as text (ends with FIN)
+python generate_base_cv.py  # cv_base.json as-is → PDF, no customization
 ```
 
 There is no test suite, linter, or build step in this repo — it's a small script-based CLI.
 
 ### Required environment
 
-Create a `.env` file (gitignored) with:
+`.env` (gitignored), see `.env.example`:
 ```
 ANTHROPIC_API_KEY=sk-ant-api03-...
+REACTIVE_RESUME_API_KEY=...
+BASE_RESUME_ID=<uuid of the template resume in rxresu.me>
+CLAUDE_MODEL=            # optional, defaults to claude-opus-5-5
+KEEP_GENERATED_RESUME=   # optional, 1 keeps the temporary copy in rxresu.me
 ```
-Get this from console.anthropic.com → API Keys. Note: a Claude.ai Pro/Max subscription does **not** cover this — API usage is billed separately from console.anthropic.com credits. `main.py` checks for this var on startup and exits with an instructional message if it's missing.
+The Anthropic key comes from console.anthropic.com (API credits are billed separately from a Claude.ai Pro/Max subscription).
 
 ## Architecture
 
-Three-stage pipeline, run sequentially from `main.py`, each stage independent and swappable:
+`main.py` / `main_texto.py` only obtain the job offer (`{title, company, description, url}`) and hand it to `pipeline.run()`, which does: confirm → choose language → customize → PDF → ATS report → optional cover letter / email text.
 
-1. **`job_scraper.py`** — Playwright scrapes the job posting from a URL and returns `{title, company, description, url}`. Has two code paths: `_extract_linkedin()` (visible browser, since LinkedIn may require the user to be logged in — `headless=False` when `linkedin.com` is in the URL) and `_extract_generic()` (headless, tries a list of common CSS selectors for job-description containers, falls back to full page text). `_extract_generic()` also derives `company` by splitting `page.title()` on `|` (e.g. "Zemsania | Developer Java...") — sites whose `<title>` doesn't use that separator will get an empty `company`.
+1. **`job_scraper.py`** — Playwright scrapes the posting. LinkedIn job pages and LinkedIn feed posts use a visible browser (may need login); other sites run headless, try common job-description selectors, and fall back to page text. `company` for generic sites comes from splitting `page.title()` on `|`, so it's empty when the title has no separator. Descriptions are capped at 6000 chars.
 
-2. **`cv_customizer.py`** — sends `cv_base.json` (the ground-truth CV) plus the scraped job info to Claude (`claude-sonnet-5`), instructed to *only* re-emphasize/reorder/reword existing content — never invent experience, skills, or dates. Returns a JSON object matching the same schema as `cv_base.json`. Retries once with a corrective follow-up message if the model's output doesn't parse as JSON.
+2. **`cv_customizer.py`** — sends `cv_base.json` plus the full job description (up to 12000 chars) to Claude via `llm.py`. Claude may only re-emphasize, reorder and reword existing content — never invent experience, skills, metrics or dates. The headline (`personalInfo.profession`) must be one of `personalInfo.headlineOptions`; `_enforce_invariants()` enforces that plus contact data and project links in code. Claude also returns `_ats.jdKeywords` (key terms of the offer), which is popped off the CV and used only for the ATS report. `customize_cv()` returns `(cv, keywords)`.
 
-3. **`myats_downloader.py`** — takes the customized CV JSON and produces the final PDF. **Currently broken**: it works by writing the CV into `localStorage['resume-data']` on myats.xyz and reloading, but the current myats.xyz build crashes on that reload path (`Cannot read properties of undefined (reading 'templateModerno')` — confirmed to be a bug in their site, reproducible even with minimal/empty data, not something fixable from our side). This module is slated to be rewritten against the [Reactive Resume](https://rxresu.me) API instead (`POST /resumes/import` with the CV mapped into their `ResumeData` schema, then `GET /resumes/{id}/pdf`) — see `PROXIMOS_PASOS.txt` for the migration plan and required schema mapping (their format uses `basics.name` / `sections.experience.items[]` etc., not `personalInfo.fullName` / `experience[]`).
+3. **`rxresume_downloader.py`** — produces the PDF through the Reactive Resume API: duplicates the user's template resume (`BASE_RESUME_ID`), merges the CV into the copy, downloads `/pdf`, deletes the copy. On the copy only, it also sets `metadata.page.locale` (`en-US`/`es-ES`), explicit section titles per language, item `dates` (which is what the renderer uses for dates) and section order (Experience → Projects → Education). LinkedIn/GitHub/website go as plain-text URLs in the contact line so an ATS can read them. The template's colors/fonts/margins are never touched.
 
-**Data flow / source of truth:** `cv_base.json` is Federico's complete CV and must never be modified by the customization step — it's the input `cv_customizer.py` reads and adapts per job, not something the pipeline writes back to. Its shape (`personalInfo`, `experience[]`, `education[]`, `projects[]`, `skills[]`, `languages[]`, `certifications[]`, `references[]`) is the schema `cv_customizer.py`'s prompt and JSON-parsing logic are built around; changing it requires updating the prompt's `SCHEMA` constant in `cv_customizer.py` to match.
+4. **`ats_report.py`** — no API calls. Extracts the PDF text with pypdf and reports keyword coverage, page count, section-heading language, generic "AI-sounding" phrases and em dashes.
 
-`main.py` orchestrates the three stages with manual confirmation between scraping and customization, and falls back to interactive manual entry (`_multiline_input`) if scraping raises an exception.
+Support modules: `llm.py` (single place for model choice, the call, refusal / max_tokens handling and cost printout), `output_utils.py` (archiving previous outputs with a `.meta.json` sidecar), `cover_letter.py` (optional cover letter, same no-invention rules).
+
+**Data flow / source of truth:** `cv_base.json` is Federico's complete CV and must never be modified by the pipeline — it's the input that gets adapted per job. Its shape (`personalInfo` incl. `headlineOptions`, `experience[]`, `education[]`, `projects[]`, `skills[]`, `languages[]`, `certifications[]`, `references[]`) is what `cv_customizer.py`'s `SCHEMA` and `rxresume_downloader._merge_cv_into_resume()` are built around; changing it requires updating both.
