@@ -26,7 +26,7 @@
       "startDate": "2024-10",
       "endDate": "",
       "current": true,
-      "description": "• Diseñé e implementé pipelines de datos en Python y Node.js para automatizar flujos entre múltiples sistemas, desplegados con Docker en AWS, mejorando la disponibilidad y consistencia de los datos.\n• Implementé pipelines de web scraping en Python para recolectar, procesar y estructurar datos desde múltiples fuentes de forma automatizada.\n• Diseñé integraciones con 3 APIs externas para sincronizar datos entre sistemas, con persistencia en PostgreSQL.\n• Desarrollé servicios backend en Java y Python para procesos operativos internos, reduciendo aproximadamente un 40–60% el tiempo manual en tareas repetitivas."
+      "description": "• Diseñé e implementé pipelines de datos en Python y Node.js para automatizar flujos entre múltiples sistemas, desplegados con Docker en AWS, mejorando la disponibilidad y consistencia de los datos.\n• Implementé pipelines de web scraping en Python para recolectar, procesar y estructurar datos desde múltiples fuentes de forma automatizada.\n• Diseñé integraciones con 3 APIs externas para sincronizar datos entre sistemas, con persistencia en PostgreSQL.\n• Desarrollé servicios backend en Java y Python para procesos operativos internos, reduciendo aproximadamente un 40–60% el tiempo manual en tareas repetitivas.\n• Trabajé con metodología Scrum y utilicé GitHub Actions para workflows de CI/CD."
     },
     {
       "id": "exp2",
@@ -35,7 +35,7 @@
       "startDate": "2024-01",
       "endDate": "2024-04",
       "current": false,
-      "description": "• Participé en el diseño e implementación de soluciones utilizando React, Node.js y AWS.\n• Colaboré en migraciones cloud y adaptación de sistemas a entornos AWS.\n• Desarrollé dashboards para monitoreo y visualización de métricas operativas.\n• Trabajé junto a equipos técnicos y de negocio en la definición de requerimientos y diseño de soluciones técnicas."
+      "description": "• Participé en el diseño e implementación de soluciones utilizando React, Node.js y AWS.\n• Colaboré en migraciones cloud y adaptación de sistemas a entornos AWS.\n• Desarrollé dashboards para monitoreo y visualización de métricas operativas.\n• Trabajé junto a equipos técnicos y de negocio en la definición de requerimientos y diseño de soluciones técnicas.\n• Utilicé Postman para probar APIs."
     },
     {
       "id": "exp3",
@@ -75,8 +75,8 @@
   "skills": [
     { "category": "Lenguajes", "items": ["Python", "JavaScript", "Java"] },
     { "category": "Backend & Data", "items": ["REST APIs", "Data Pipelines", "Web Scraping", "Workflow Automation"] },
-    { "category": "Frameworks & Herramientas", "items": ["Node.js", "Angular", "React", "n8n", "Git", "Jenkins"] },
-    { "category": "Cloud & DevOps", "items": ["AWS", "CI/CD", "Docker"] },
+    { "category": "Frameworks & Herramientas", "items": ["Node.js", "Angular", "React", "n8n", "Git", "Jenkins", "Postman", "Scrum"] },
+    { "category": "Cloud & DevOps", "items": ["AWS", "CI/CD", "GitHub Actions", "Docker"] },
     { "category": "Bases de Datos", "items": ["MySQL", "PostgreSQL", "SQL", "MongoDB"] },
     { "category": "IA", "items": ["OpenAI API", "AI Integrations"] }
   ],

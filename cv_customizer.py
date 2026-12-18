@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import llm
+from ats_report import contains, contains_quote, forms
 
 BASE_DIR = Path(__file__).resolve().parent
 CV_BASE = json.loads((BASE_DIR / "cv_base.json").read_text(encoding="utf-8"))
@@ -63,7 +64,13 @@ SCHEMA = """{
   "certifications": [],
   "references": [],
   "_ats": {
-    "jdKeywords": ["string  (10-20 hard skills / technologies / methodologies / role terms, copied EXACTLY as written in the job description, most important first)"]
+    "jdKeywords": [
+      {
+        "term": "string  (copied EXACTLY as written in the job description)",
+        "aliases": ["string  (other names for the SAME thing: acronym, full name, translation, spelling)"],
+        "evidence": "string  (short VERBATIM quote from the base CV that proves it, or empty string)"
+      }
+    ]
   }
 }"""
 
@@ -103,8 +110,9 @@ def headline_options() -> list[str]:
     return options
 
 
-def customize_cv(job_info: dict) -> tuple[dict, list[str]]:
-    """Devuelve (cv_customizado, keywords_de_la_oferta)."""
+def customize_cv(job_info: dict) -> tuple[dict, list[dict]]:
+    """Devuelve (cv_customizado, keywords_de_la_oferta). Cada keyword es
+    {term, aliases, evidence}; evidence vacío = no está en el CV base."""
     cv_json = json.dumps(CV_BASE, ensure_ascii=False, indent=2)
     output_lang = resolve_language(job_info)
     is_english = output_lang == "English"
@@ -138,7 +146,11 @@ PHASE 1 — GAP ANALYSIS (mental, do not output):
 1. Read the WHOLE job description, including requirements at the end. Extract the most critical hard skills/technologies/responsibilities.
 2. For each: [MATCH] if literal in CV | [ADJACENT] if there's a genuine analogue (e.g. JD asks Golang and CV has concurrent Java) | [GAP] if nothing equivalent.
 3. [MATCH]→emphasize, using the JD's exact wording. [ADJACENT]→reframe real experience as adjacent capability ("solid foundation in X applicable to Y"); FORBIDDEN: "experience in Y", "proficiency in Y", "worked with Y". [GAP]→silence.
-4. Put the JD's key terms (as written in the JD) in "_ats.jdKeywords" — include them even if they are GAPs; this list is only used to measure coverage and is never shown in the CV.
+4. Build "_ats.jdKeywords" (measures coverage, never shown in the CV): 15-25 entries, most important first. Cover the whole JD: languages, frameworks, tools, platforms, methodologies, practices, role terms. Include GAPs too.
+   - One concept per entry: split lists ("iOS/Android" → two entries). Never list the same concept twice (e.g. its Spanish and English names): use aliases. Skip soft skills, benefits and company names.
+   - aliases: strictly the same thing ("Inteligencia Artificial" → "IA", "AI"; "pruebas automatizadas" → "automated tests"). Never broader, narrower or merely related terms ("automatización" is NOT an alias of "Test Automation").
+   - evidence: the quote must prove by itself that the candidate used or did exactly that. Related work is not evidence: collaborating with a QA team does not prove test automation, Git does not prove GitHub Actions, JavaScript does not prove TypeScript. Otherwise use "".
+5. Every keyword with evidence MUST appear in the final CV, at least once, spelled as in the JD (summary, the relevant bullet, or skills).
 
 PHASE 2 — SECTION EDITING:
 
@@ -151,7 +163,7 @@ experience[].description — bullet formula: [Strong verb] + [Tech/Tool] + [Cont
   {"Verbs (English): Designed, Implemented, Built, Developed, Optimized, Automated, Integrated, Migrated, Delivered, Reduced. Never start with Helped/Assisted/Participated/Supported/Engaged." if is_english else "Verbs (Spanish): Diseñé, Implementé, Construí, Desarrollé, Optimicé, Automaticé, Integré, Migré, Entregué, Reduje. Nunca empezar con Ayudé/Asistí/Participé/Apoyé."}
   If the base bullet describes shared work ("Participé", "Colaboré"), keep the shared scope honest with {"'Contributed to', 'Partnered with', 'Worked with X to'" if is_english else "'Contribuí a', 'Trabajé junto a X para'"} — never turn shared work into sole ownership.
   METRICS: copy real ones VERBATIM; never invent, estimate or leave placeholders like "[X%]" or "[TBD]".
-  KEYWORD INJECTION (hard rule): you may ONLY (a) replace a base CV term with the JD's synonym when they refer to the same thing (e.g. "APIs externas" → "REST APIs" if the JD says REST and they were REST); (b) when the JD uses the full name and the CV the acronym (or vice versa) for a technology that IS in the CV, write both once, e.g. "Amazon Web Services (AWS)", "CI/CD (Continuous Integration/Continuous Delivery)"; (c) reorder bullets, most relevant first; (d) use stronger verbs. FORBIDDEN to add technical nouns, tools, patterns or concepts not already in the base CV (e.g. retries, circuit breakers, observability, event-driven, RAG, agents, microservices, Kubernetes) even if the JD mentions them. When in doubt: don't add it.
+  KEYWORD INJECTION (hard rule): you may ONLY (a) replace a base CV term with the JD's synonym when they refer to the same thing (e.g. "APIs externas" → "REST APIs" if the JD says REST and they were REST); (b) when the JD uses the full name and the CV the acronym (or vice versa) for a technology or concept that IS in the CV, write both once, e.g. "Amazon Web Services (AWS)", "Inteligencia Artificial (IA)", "CI/CD (Continuous Integration/Continuous Delivery)"; (c) reorder bullets, most relevant first; (d) use stronger verbs. FORBIDDEN to add technical nouns, tools, patterns or concepts not already in the base CV (e.g. retries, circuit breakers, observability, event-driven, RAG, agents, microservices, Kubernetes) even if the JD mentions them. When in doubt: don't add it.
   Same number of bullets per experience. Format "• " + "\\n".
 
 projects[]: reorder by relevance; apply the same bullet/keyword rules to descriptions; keep name and link unchanged. Only exclude a project if CLEARLY irrelevant.
@@ -164,11 +176,12 @@ PHASE 3 — TONE AND LENGTH:
 Assertive, technical, specific. {"Simple past tense ('Designed')." if is_english else "Pretérito perfecto simple ('Diseñé')."}
 BANNED generic/AI-sounding phrases (in any language): "results-driven", "proven track record", "demonstrated ability", "passionate", "proactive", "team player", "dynamic", "detail-oriented", "self-starter", "leverage/leveraging", "synergy", "cutting-edge", "seamless", "ability to work autonomously", "orientado a resultados", "apasionado", "proactivo". Use concrete facts instead.
 Do not use em dashes (—) in the CV text; use commas or periods. Write numbers as "3+ APIs" / "4+ years", never "+3".
-Target: summary 350-500 chars; bullets 120-180 chars each; projects 2-3 sentences.
+Target: summary 350-500 chars; bullets up to 180 chars each, and NEVER padded: if the base bullet is short, keep it short. Do not append context, beneficiaries, teams or outcomes that the base bullet does not state; projects 2-3 sentences.
 The summary says "4+ años" / "4+ years": preserve that number exactly.
 
 PHASE 4 — FINAL SELF-CHECK (fix before answering):
 - Did I invent anything? Change dates/names/contact/links? Lose any metric? Add a technical term not in the base CV?
+- Does every keyword with evidence appear in the CV with the JD's wording? Does every evidence quote exist verbatim in the base CV?
 - Is profession exactly one of the listed options?
 - Any bracket placeholders, banned phrases or em dashes? Any bullet starting with a weak verb?
 - Are experience[] entries in the same order as the base CV?
@@ -204,9 +217,42 @@ JSON SCHEMA:
             raise ValueError(f"No se pudo parsear el JSON tras retry. Raw: {raw[:500]}")
 
     ats = result.pop("_ats", None) or {}
-    keywords = [k.strip() for k in ats.get("jdKeywords", []) if isinstance(k, str) and k.strip()]
+    keywords = _clean_keywords(ats.get("jdKeywords"), f"{job_info.get('title', '')}\n{description}")
     _enforce_invariants(result)
     return result, keywords
+
+
+def _clean_keywords(raw, offer_text: str) -> list[dict]:
+    """Valida las keywords del modelo: descarta las que no están en la oferta y
+    las repetidas, y borra la evidencia que no sea una cita real del CV base."""
+    cv_text = "\n".join(_strings({k: v for k, v in CV_BASE.items() if k != "personalInfo"}))
+    cv_text += "\n" + CV_BASE.get("personalInfo", {}).get("summary", "")
+
+    result, seen = [], set()
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, str):
+            item = {"term": item}
+        if not isinstance(item, dict):
+            continue
+        term = str(item.get("term") or "").strip()
+        aliases = item.get("aliases")
+        aliases = [a.strip() for a in aliases if isinstance(a, str) and a.strip()] if isinstance(aliases, list) else []
+        kw = {"term": term, "aliases": aliases, "evidence": str(item.get("evidence") or "").strip()}
+        if not term or term.lower() in seen or not any(contains(offer_text, f) for f in forms(kw)):
+            continue
+        seen.add(term.lower())
+        if not contains_quote(cv_text, kw["evidence"]):
+            kw["evidence"] = ""
+        result.append(kw)
+    return result
+
+
+def _strings(value) -> list[str]:
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return [value] if isinstance(value, str) else []
 
 
 def _enforce_invariants(result: dict) -> None:

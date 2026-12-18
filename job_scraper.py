@@ -2,6 +2,9 @@ import time
 import re
 from playwright.sync_api import sync_playwright
 
+# Igual a MAX_JD_CHARS en cv_customizer.py: los requisitos suelen estar al final.
+MAX_CHARS = 12000
+
 
 def _is_linkedin_post(url: str) -> bool:
     return "linkedin.com" in url and (
@@ -115,7 +118,7 @@ def _extract_linkedin_post(page) -> dict:
     return {
         "title": title or "Oferta publicada en LinkedIn",
         "company": company or "Ver descripción",
-        "description": _clean_text(post_text[:6000]),
+        "description": _clean_text(post_text[:MAX_CHARS]),
         "url": page.url,
     }
 
@@ -304,7 +307,7 @@ def _extract_linkedin_job(page) -> dict:
             break
 
     if not description:
-        description = page.inner_text("body")[:6000]
+        description = page.inner_text("body")[:MAX_CHARS]
 
     return {
         "title": title or "Software Developer",
@@ -346,7 +349,7 @@ def _extract_generic(page) -> dict:
     return {
         "title": title,
         "company": company,
-        "description": _clean_text(description[:6000]),
+        "description": _clean_text(description[:MAX_CHARS]),
         "url": page.url,
     }
 
